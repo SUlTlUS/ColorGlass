@@ -30,10 +30,17 @@
     <string name="fluid_cloud_liquid_glass_title">Fluid Cloud Expanded</string>
     <string name="fluid_cloud_top_gradient_title">Fluid Cloud Top Dark Gradient</string>
     <string name="control_center_liquid_glass_title">Control Center</string>
-    <string name="section_control_center_sliders">Slider Percentage</string>
+    <string name="switch_control_center_top_buttons_glass">Top Header Buttons Glass</string>
+    <string name="switch_control_center_sliders_and_devices_glass">Sliders &amp; Device Cards</string>
+    <string name="switch_control_center_secondary_pages_glass">Secondary Detail &amp; Media Sheets</string>
+    <string name="section_control_center_sliders">Sliders &amp; Percentage</string>
     <string name="switch_control_center_brightness_percentage">Show Brightness Percentage</string>
     <string name="switch_control_center_volume_percentage">Show Volume Percentage</string>
     <string name="slider_control_center_percentage_opacity">Slider Percentage Opacity · %1$d%%</string>
+    <string name="row_control_center_percentage_color">Slider Percentage Color</string>
+    <string name="slider_control_center_opacity">Slider Opacity · %1$d%%</string>
+    <string name="percentage_color_default_white">Default White</string>
+    <string name="percentage_color_reset">Reset to Default White</string>
     <string name="lockscreen_liquid_glass_title">Lock Screen</string>
     <string name="lockscreen_clock_liquid_glass_title">Lock Screen Clock</string>
     <string name="shade_glass_white_veil_title">Translucent White Veil</string>
@@ -93,6 +100,7 @@
     <string name="switch_show_collapsed_volume_percentage">Single Bar Volume Percentage</string>
     <string name="switch_show_expanded_volume_percentage">Expanded Bar Volume Percentage</string>
     <string name="slider_volume_percentage_opacity">Volume Percentage Opacity · %1$d%%</string>
+    <string name="row_volume_percentage_color">Volume Percentage Color</string>
     <string name="switch_hide_multi_app">Hide Auto Multi-App Volume in Games</string>
     <string name="switch_left_side">Show Volume Bar on Left</string>
     <string name="switch_block_app_volume">Prevent Apps Overriding Volume Bar</string>

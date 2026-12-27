@@ -30,10 +30,17 @@
     <string name="fluid_cloud_liquid_glass_title">流体云展开</string>
     <string name="fluid_cloud_top_gradient_title">流体云顶部黑色渐变</string>
     <string name="control_center_liquid_glass_title">控制中心</string>
-    <string name="section_control_center_sliders">滑块百分比</string>
+    <string name="switch_control_center_top_buttons_glass">顶部按钮玻璃效果</string>
+    <string name="switch_control_center_sliders_and_devices_glass">亮度条、音量条与设备卡片</string>
+    <string name="switch_control_center_secondary_pages_glass">二级页面（详情与媒体面板）</string>
+    <string name="section_control_center_sliders">滑块与百分比</string>
     <string name="switch_control_center_brightness_percentage">亮度条显示百分比</string>
     <string name="switch_control_center_volume_percentage">音量条显示百分比</string>
     <string name="slider_control_center_percentage_opacity">滑块百分比透明度 · %1$d%%</string>
+    <string name="row_control_center_percentage_color">滑动条百分比颜色</string>
+    <string name="slider_control_center_opacity">滑动条透明度 · %1$d%%</string>
+    <string name="percentage_color_default_white">默认白色</string>
+    <string name="percentage_color_reset">还原默认白色</string>
     <string name="lockscreen_liquid_glass_title">锁屏界面</string>
     <string name="lockscreen_clock_liquid_glass_title">锁屏时钟</string>
     <string name="shade_glass_white_veil_title">玻璃透明白底</string>
@@ -93,6 +100,7 @@
     <string name="switch_show_collapsed_volume_percentage">单条音量条显示百分比</string>
     <string name="switch_show_expanded_volume_percentage">展开音量条显示百分比</string>
     <string name="slider_volume_percentage_opacity">音量百分比透明度 · %1$d%%</string>
+    <string name="row_volume_percentage_color">音量条百分比颜色</string>
     <string name="switch_hide_multi_app">关闭游戏时的自动多应用音量条</string>
     <string name="switch_left_side">音量条显示在左侧</string>
     <string name="switch_block_app_volume">禁止应用覆盖系统音量条</string>

@@ -82,6 +82,7 @@ internal fun VolumePanelDetailContent(
     onOpenLiquidGlass: () -> Unit,
     onOpenAdjustment: (PanelAdjustment) -> Unit,
     onOpenIconColor: (VolumeIconStream) -> Unit,
+    onOpenPercentageColor: () -> Unit,
 ) {
     MaterialSection(
         settings = settings,
@@ -102,6 +103,7 @@ internal fun VolumePanelDetailContent(
         settings = settings,
         lifecycle = lifecycle,
         onChange = onChange,
+        onOpenPercentageColor = onOpenPercentageColor,
     )
     ShortcutsTabContent(
         settings = settings,
@@ -785,6 +787,7 @@ private fun AppearanceSection(
     settings: PanelSettings,
     lifecycle: Lifecycle,
     onChange: (PanelSettings) -> Unit,
+    onOpenPercentageColor: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -813,13 +816,17 @@ private fun AppearanceSection(
         mutableStateOf(settings.volumePercentageOpacity)
     }
     Ios27ListSection(title = stringResource(R.string.section_display)) {
-        val showOpacitySlider = settings.showCollapsedVolumePercentage || settings.showExpandedVolumePercentage
-        val items = buildList<SwitchSetting?> {
+        val showPctControls = settings.showCollapsedVolumePercentage || settings.showExpandedVolumePercentage
+        val items = buildList<Any> {
             add(SwitchSetting(stringResource(R.string.switch_disable_auto_thin), !settings.autoThin) { onChange(settings.copy(autoThin = !it)) })
             add(SwitchSetting(stringResource(R.string.switch_hide_labels), settings.hideLabels) { onChange(settings.copy(hideLabels = it)) })
             add(SwitchSetting(stringResource(R.string.switch_show_collapsed_volume_percentage), settings.showCollapsedVolumePercentage) { onChange(settings.copy(showCollapsedVolumePercentage = it)) })
             add(SwitchSetting(stringResource(R.string.switch_show_expanded_volume_percentage), settings.showExpandedVolumePercentage) { onChange(settings.copy(showExpandedVolumePercentage = it)) })
-            if (showOpacitySlider) add(null)
+            if (showPctControls) {
+                add("pct_opacity")
+                add("pct_color")
+                if (settings.volumePercentageColor != null) add("pct_color_reset")
+            }
             add(SwitchSetting(stringResource(R.string.switch_hide_multi_app), settings.hideMultiAppVolume) { onChange(settings.copy(hideMultiAppVolume = it)) })
             add(SwitchSetting(stringResource(R.string.switch_left_side), settings.leftSide) { onChange(settings.copy(leftSide = it)) })
             add(SwitchSetting(stringResource(R.string.switch_block_app_volume), settings.blockAppVolume) {
@@ -828,10 +835,9 @@ private fun AppearanceSection(
             })
         }
         SettingsListRows(items) { row ->
-            if (row != null) {
-                SettingSwitchRow(row.title, row.checked, row.onCheckedChange)
-            } else {
-                SettingsSlider(
+            when (row) {
+                is SwitchSetting -> SettingSwitchRow(row.title, row.checked, row.onCheckedChange)
+                "pct_opacity" -> SettingsSlider(
                     title = stringResource(R.string.slider_volume_percentage_opacity, (pctOpacity * 100f).roundToInt()),
                     value = pctOpacity,
                     defaultValue = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
@@ -841,6 +847,17 @@ private fun AppearanceSection(
                         pctOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY
                         onChange(settings.copy(volumePercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY))
                     },
+                )
+                "pct_color" -> PercentageTextColorRow(
+                    title = stringResource(R.string.row_volume_percentage_color),
+                    color = settings.volumePercentageColor,
+                    defaultLabel = stringResource(R.string.percentage_color_default_white),
+                    onClick = onOpenPercentageColor,
+                )
+                else -> Ios27ListRow(
+                    title = stringResource(R.string.percentage_color_reset),
+                    disclosure = false,
+                    onClick = { onChange(settings.copy(volumePercentageColor = null)) },
                 )
             }
         }

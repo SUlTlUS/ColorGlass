@@ -111,6 +111,8 @@ private fun VolumePanelPage(
     var iconColorStream by rememberSaveable { mutableIntStateOf(0) }
     var iconColorVisible by rememberSaveable { mutableStateOf(false) }
     var iconColorRequest by rememberSaveable { mutableIntStateOf(0) }
+    var pctColorVisible by rememberSaveable { mutableStateOf(false) }
+    var pctColorRequest by rememberSaveable { mutableIntStateOf(0) }
 
     fun saveSettings(value: PanelSettings) {
         settings = value
@@ -161,6 +163,10 @@ private fun VolumePanelPage(
                                 iconColorStream = stream.ordinal
                                 iconColorRequest++
                                 iconColorVisible = true
+                            },
+                            onOpenPercentageColor = {
+                                pctColorRequest++
+                                pctColorVisible = true
                             },
                         )
                     }
@@ -238,6 +244,16 @@ private fun VolumePanelPage(
                         backdrop = pageBackdrop,
                         onSave = { saveSettings(stream.withColor(settings, it)) },
                         onDismiss = { iconColorVisible = false },
+                    )
+                }
+                androidx.compose.runtime.key(pctColorRequest) {
+                    PercentageTextColorPicker(
+                        visible = pctColorVisible,
+                        initialColor = settings.volumePercentageColor,
+                        dark = dark,
+                        backdrop = pageBackdrop,
+                        onSave = { saveSettings(settings.copy(volumePercentageColor = it)) },
+                        onDismiss = { pctColorVisible = false },
                     )
                 }
             }

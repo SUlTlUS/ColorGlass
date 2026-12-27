@@ -40,8 +40,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +55,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.liquidglass.GlassButton
+import dev.liquidglass.backdrop.backdrops.LayerBackdrop
 import dev.liquidglass.backdrop.backdrops.layerBackdrop
+import dev.liquidglass.backdrop.backdrops.rememberCanvasBackdrop
 import dev.liquidglass.backdrop.backdrops.rememberLayerBackdrop
 import dev.liquidglass.coui.CouiToolbar
 import dev.liquidglass.ios27.Ios27AndroidDesignBehavior
@@ -119,9 +123,15 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
     val systemDensity = LocalDensity.current
     val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()
-    val pageBackdrop = if (native) null else rememberLayerBackdrop { drawRect(colors.page); drawContent() }
+    val pageBackdrop = if (native) {
+        rememberCanvasBackdrop { drawRect(colors.page) }
+    } else {
+        rememberLayerBackdrop { drawRect(colors.page); drawContent() }
+    }
 
     var settings by remember { mutableStateOf(PanelSettings.local(context)) }
+    var ccPctColorVisible by rememberSaveable { mutableStateOf(false) }
+    var ccPctColorRequest by rememberSaveable { mutableIntStateOf(0) }
     fun saveSettings(value: PanelSettings) {
         settings = value
         PanelSettings.save(context, value)
@@ -168,7 +178,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
     ) {
         Ios27AndroidDesignBehavior(systemDensity) {
             Box(Modifier.fillMaxSize()) {
-                val source = if (pageBackdrop == null) Modifier else Modifier.layerBackdrop(pageBackdrop)
+                val source = if (native) Modifier else Modifier.layerBackdrop(pageBackdrop as LayerBackdrop)
                 Box(Modifier.fillMaxSize().background(colors.page).then(source)) {
                     Ios27PageContent(
                         modifier = Modifier
@@ -223,10 +233,34 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                             }
                             LiquidGlassFeature.CONTROL_CENTER -> {
                                 Ios27ListSection {
-                                    SettingSwitchRow(
-                                        title = stringResource(R.string.control_center_liquid_glass_title),
-                                        checked = settings.controlCenterLiquidGlass,
-                                    ) { saveSettings(settings.copy(controlCenterLiquidGlass = it)) }
+                                    val toggleRows = buildList<Int> {
+                                        add(0)
+                                        if (settings.controlCenterLiquidGlass) {
+                                            add(1)
+                                            add(2)
+                                            add(3)
+                                        }
+                                    }
+                                    SettingsListRows(toggleRows) { idx ->
+                                        when (idx) {
+                                            0 -> SettingSwitchRow(
+                                                title = stringResource(R.string.control_center_liquid_glass_title),
+                                                checked = settings.controlCenterLiquidGlass,
+                                            ) { saveSettings(settings.copy(controlCenterLiquidGlass = it)) }
+                                            1 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_top_buttons_glass),
+                                                checked = settings.controlCenterTopButtonsGlass,
+                                            ) { saveSettings(settings.copy(controlCenterTopButtonsGlass = it)) }
+                                            2 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_sliders_and_devices_glass),
+                                                checked = settings.controlCenterSlidersAndDevicesGlass,
+                                            ) { saveSettings(settings.copy(controlCenterSlidersAndDevicesGlass = it)) }
+                                            else -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_secondary_pages_glass),
+                                                checked = settings.controlCenterSecondaryPagesGlass,
+                                            ) { saveSettings(settings.copy(controlCenterSecondaryPagesGlass = it)) }
+                                        }
+                                    }
                                 }
                                 Ios27ListSection(title = stringResource(R.string.section_liquid_glass_params)) {
                                     Ios27ListRow(
@@ -243,13 +277,21 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                 var ccPctOpacity by remember(settings.controlCenterPercentageOpacity) {
                                     mutableStateOf(settings.controlCenterPercentageOpacity)
                                 }
-                                val showCcOpacitySlider = settings.showControlCenterBrightnessPercentage ||
+                                var ccSliderOpacity by remember(settings.controlCenterSliderOpacity) {
+                                    mutableStateOf(settings.controlCenterSliderOpacity)
+                                }
+                                val showCcPctControls = settings.showControlCenterBrightnessPercentage ||
                                     settings.showControlCenterVolumePercentage
                                 Ios27ListSection(title = stringResource(R.string.section_control_center_sliders)) {
                                     val ccRows = buildList<Int> {
                                         add(0)
                                         add(1)
-                                        if (showCcOpacitySlider) add(2)
+                                        if (showCcPctControls) {
+                                            add(2)
+                                            add(3)
+                                            if (settings.controlCenterPercentageColor != null) add(4)
+                                        }
+                                        add(5)
                                     }
                                     SettingsListRows(ccRows) { idx ->
                                         when (idx) {
@@ -261,7 +303,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                                 title = stringResource(R.string.switch_control_center_volume_percentage),
                                                 checked = settings.showControlCenterVolumePercentage,
                                             ) { saveSettings(settings.copy(showControlCenterVolumePercentage = it)) }
-                                            else -> SettingsSlider(
+                                            2 -> SettingsSlider(
                                                 title = stringResource(
                                                     R.string.slider_control_center_percentage_opacity,
                                                     (ccPctOpacity * 100f).roundToInt(),
@@ -277,6 +319,40 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                                     saveSettings(
                                                         settings.copy(
                                                             controlCenterPercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                            3 -> PercentageTextColorRow(
+                                                title = stringResource(R.string.row_control_center_percentage_color),
+                                                color = settings.controlCenterPercentageColor,
+                                                defaultLabel = stringResource(R.string.percentage_color_default_white),
+                                                onClick = {
+                                                    ccPctColorRequest++
+                                                    ccPctColorVisible = true
+                                                },
+                                            )
+                                            4 -> Ios27ListRow(
+                                                title = stringResource(R.string.percentage_color_reset),
+                                                disclosure = false,
+                                                onClick = { saveSettings(settings.copy(controlCenterPercentageColor = null)) },
+                                            )
+                                            else -> SettingsSlider(
+                                                title = stringResource(
+                                                    R.string.slider_control_center_opacity,
+                                                    (ccSliderOpacity * 100f).roundToInt(),
+                                                ),
+                                                value = ccSliderOpacity,
+                                                defaultValue = PanelSettings.DEFAULT_CONTROL_CENTER_SLIDER_OPACITY,
+                                                onValueChange = { ccSliderOpacity = it },
+                                                onValueChangeFinished = {
+                                                    saveSettings(settings.copy(controlCenterSliderOpacity = ccSliderOpacity))
+                                                },
+                                                onReset = {
+                                                    ccSliderOpacity = PanelSettings.DEFAULT_CONTROL_CENTER_SLIDER_OPACITY
+                                                    saveSettings(
+                                                        settings.copy(
+                                                            controlCenterSliderOpacity = PanelSettings.DEFAULT_CONTROL_CENTER_SLIDER_OPACITY,
                                                         ),
                                                     )
                                                 },
@@ -395,7 +471,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                 }
                 SettingsTopProgressiveBlur(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                    backdrop = pageBackdrop,
+                    backdrop = if (native) null else pageBackdrop,
                     scrollState = scrollState,
                     isLightTheme = !dark,
                     surfaceColor = colors.page,
@@ -443,6 +519,16 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
+                }
+                androidx.compose.runtime.key(ccPctColorRequest) {
+                    PercentageTextColorPicker(
+                        visible = ccPctColorVisible,
+                        initialColor = settings.controlCenterPercentageColor,
+                        dark = dark,
+                        backdrop = pageBackdrop,
+                        onSave = { saveSettings(settings.copy(controlCenterPercentageColor = it)) },
+                        onDismiss = { ccPctColorVisible = false },
+                    )
                 }
             }
         }

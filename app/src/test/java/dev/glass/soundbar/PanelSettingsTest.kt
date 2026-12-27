@@ -206,23 +206,67 @@ class PanelSettingsTest {
         assertFalse(defaults.showControlCenterVolumePercentage)
         assertFalse(defaults.showControlCenterBrightnessPercentage)
         assertEquals(PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY, defaults.controlCenterPercentageOpacity, 0.0001f)
+        assertEquals(null, defaults.volumePercentageColor)
+        assertEquals(null, defaults.controlCenterPercentageColor)
+        assertEquals(PanelSettings.DEFAULT_CONTROL_CENTER_SLIDER_OPACITY, defaults.controlCenterSliderOpacity, 0.0001f)
 
-        val clampedHigh = PanelSettings.fromValues(mapOf("control_center_percentage_opacity" to 1.4f))
+        val clampedHigh = PanelSettings.fromValues(
+            mapOf(
+                "control_center_percentage_opacity" to 1.4f,
+                "control_center_slider_opacity" to 1.3f,
+            ),
+        )
         assertEquals(1f, clampedHigh.controlCenterPercentageOpacity, 0.0001f)
-        val clampedLow = PanelSettings.fromValues(mapOf("control_center_percentage_opacity" to -0.2f))
+        assertEquals(1f, clampedHigh.controlCenterSliderOpacity, 0.0001f)
+        val clampedLow = PanelSettings.fromValues(
+            mapOf(
+                "control_center_percentage_opacity" to -0.2f,
+                "control_center_slider_opacity" to -0.3f,
+            ),
+        )
         assertEquals(0f, clampedLow.controlCenterPercentageOpacity, 0.0001f)
+        assertEquals(0f, clampedLow.controlCenterSliderOpacity, 0.0001f)
 
         val configured = defaults.copy(
             volumePercentageOpacity = 0.45f,
+            volumePercentageColor = 0x6DD4D4D4,
             showControlCenterVolumePercentage = true,
             showControlCenterBrightnessPercentage = true,
             controlCenterPercentageOpacity = 0.8f,
+            controlCenterPercentageColor = 0xFFE6F0FF.toInt(),
+            controlCenterSliderOpacity = 0.72f,
         )
         val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
         assertEquals(0.45f, restored.volumePercentageOpacity, 0.0001f)
+        assertEquals(0x6DD4D4D4, restored.volumePercentageColor)
         assertTrue(restored.showControlCenterVolumePercentage)
         assertTrue(restored.showControlCenterBrightnessPercentage)
         assertEquals(0.8f, restored.controlCenterPercentageOpacity, 0.0001f)
+        assertEquals(0xFFE6F0FF.toInt(), restored.controlCenterPercentageColor)
+        assertEquals(0.72f, restored.controlCenterSliderOpacity, 0.0001f)
+    }
+
+    @Test fun controlCenterGlassSubSwitchesDefaultOnAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertTrue(defaults.controlCenterTopButtonsGlass)
+        assertTrue(defaults.controlCenterSlidersAndDevicesGlass)
+        assertTrue(defaults.controlCenterSecondaryPagesGlass)
+
+        val disabled = PanelSettings.fromValues(
+            mapOf(
+                "control_center_top_buttons_glass" to false,
+                "control_center_sliders_and_devices_glass" to false,
+                "control_center_secondary_pages_glass" to false,
+            ),
+        )
+        assertFalse(disabled.controlCenterTopButtonsGlass)
+        assertFalse(disabled.controlCenterSlidersAndDevicesGlass)
+        assertFalse(disabled.controlCenterSecondaryPagesGlass)
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(disabled)).getOrThrow()
+        assertFalse(restored.controlCenterTopButtonsGlass)
+        assertFalse(restored.controlCenterSlidersAndDevicesGlass)
+        assertFalse(restored.controlCenterSecondaryPagesGlass)
     }
 
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {

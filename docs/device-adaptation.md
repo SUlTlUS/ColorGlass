@@ -6,17 +6,20 @@
 - **按 APK 版本号维护基线**：新增或对比 ROM 时，仅记录目标 APK 的包名、`versionName` 与 `versionCode`，不再按设备型号维护分支。
 - **混淆字段自适应**：对经 R8 混淆的桌面底层模糊类与 `SystemUIPlugin` 流体云容器，优先走已验证快路径，未命中时按字段类型与结构自动扫描并缓存。
 
-## 已验证 APK 版本基线
+## 已验证 ColorOS 17 APK 版本基线
+
+当前基线与 Hook 契约均基于 **ColorOS 17（Android 17 / API 37）** 实机及 ROM 包核对；ColorOS 16 及更早大版本未做实机或 APK 验证，暂不保证兼容。
 
 | APK | 包名 | versionName | versionCode | 命中契约 / 关键字段 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.302` `system_ext.img`（SHA-256 `d529e252…`）；42/44 目标类精确命中（`OplusCloseAll` 为前缀，`OplusVolumeSettingsButtonMaterialHost` 仅旧契约使用） |
-| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.300` `system_ext.img`（Find X9 Ultra 包，SHA-256 `97c79006…`）；全部 41 个非旧契约核心类与 `OplusVolumeDialogView$initODICaptionsH$1.sideAccessoryHosts()` 命中 |
+| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.300` `system_ext.img`（Find X9 Ultra / OnePlus 15R，SHA-256 `97c79006…`）；全部 41 个非旧契约核心类与 `OplusVolumeDialogView$initODICaptionsH$1.sideAccessoryHosts()` 命中 |
 | `SystemUI.apk` | `com.android.systemui` | `17.99.02` | — | `PLATFORM_BLUR` / `LEGACY_DYNAMIC_BLUR` | 见下方 `2026-10-05` 历史对比记录 |
 | `SystemUIPlugin.apk` | `com.oplus.systemui.plugins` | `17.000.002` | `17000002` | `r8.t41.l`、`InstantContainer`（`h`/`q`） | 来自 `17.0.2.302` 与 `17.0.2.300`（Find X9 Ultra）`system_ext.img`（SHA-256 完全一致：`7ea667f2…`）；全部 Hook 契约直接匹配 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.3` | `170060003` | `v/G/l/e` + `H`/`c`（`defpackage.ls0` → `com.oplus.posteffect.drawable.b` → `a`） | 来自 `17.0.2.302` `system_ext.img`；与 `17.6.4` 快路径完全一致 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.4` | `170060004` | `v/G/l/e` + `H`/`c`（`defpackage.is0`、`com.oplus.posteffect.drawable.b.n(et0, g34)` → `a`） | 快路径 1；已由 `17.0.2.300` `system_ext.img`（Find X9 Ultra，SHA-256 `c612d59a…`）通过 REA 核对，`pi0.a → af2(a: Bitmap, b: boolean)`、`et0` 无参构造且 `c` 为 `blurRadius` |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.5.5` | — | `q/B/k/d` + `H`/`c` | 快路径 2 |
+| `OplusLauncher.apk` | `com.android.launcher` | `17.5.4` | `170050004` | `q/B/k/d` + `C`/`c`（`defpackage.gs0`、`com.oplus.posteffect.drawable.b.m(at0, e24)` → `a`） | 快路径 2（SHA-256 `57a7a49e…`）；`BlurParam` 字段为 `C:at0`（无参构造、`c` 为 `blurRadius`），由自适应扫描命中；`RenderEffectDrawable` 与 `BlurUtils.getBlurColorParams(Context)` 均匹配 |
 
 ---
 
@@ -110,7 +113,7 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 
 1. **快路径**：
    - `17.6.3` / `17.6.4`：`lock=v`、`holder=G`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=l`、`position=e`
-   - `17.5.5`：`lock=q`、`holder=B`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=k`、`position=d`
+   - `17.5.4` / `17.5.5`：`lock=q`、`holder=B`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=k`、`position=d`
 2. **类型/结构回退扫描**：
    - `matrixField`：非空 `Matrix` 字段（否则首个 `Matrix` 字段）。
    - `positionField`：与 `boundsToSkip` 不同且非空的 `Rect` 字段。

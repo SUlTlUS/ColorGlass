@@ -56,6 +56,69 @@ internal object NotificationFeatureRouting {
     }
 }
 
+internal enum class ControlCenterGlassSurface {
+    TILES_AND_PANELS,
+    TOP_BUTTON,
+    SLIDER_OR_DEVICE,
+    SECONDARY_PAGE,
+}
+
+internal object ControlCenterGlassRouting {
+    fun classify(ancestorClassNames: List<String>): ControlCenterGlassSurface {
+        if (ancestorClassNames.any { name ->
+                name.contains("ViewDialog") ||
+                    name.contains("QSDetail") ||
+                    name.contains("QsDetail") ||
+                    name.contains("DetailDialog") ||
+                    name.contains("SystemUiDialog") ||
+                    name.contains("MediaDetail") ||
+                    name.startsWith("com.oplus.systemui.viewdialog.") ||
+                    name.startsWith("com.oplus.systemui.common.dialog.")
+            }
+        ) {
+            return ControlCenterGlassSurface.SECONDARY_PAGE
+        }
+        val hasHeaderOrFooter = ancestorClassNames.any {
+            it.contains("Header") || it.contains("Footer") || it.contains("QuickEntrance")
+        }
+        if (ancestorClassNames.any { name ->
+                name.contains("OplusQuickStatusBarHeader") ||
+                    name.contains("OplusQSFooter") ||
+                    name.contains("OplusQsFooterSettings") ||
+                    name.contains("QuickEntrance") ||
+                    name.contains("MoreButton") ||
+                    name.contains("EditButton") ||
+                    name.contains("SettingButton") ||
+                    (name.contains("SpotLightImageButton") && hasHeaderOrFooter)
+            }
+        ) {
+            return ControlCenterGlassSurface.TOP_BUTTON
+        }
+        if (ancestorClassNames.any { name ->
+                name.contains("SeekBar") ||
+                    name.contains("Slider") ||
+                    name.contains("MyDevice") ||
+                    name.contains("DeviceControl") ||
+                    name.contains("Brightness") ||
+                    name.contains("OplusQsVolume")
+            }
+        ) {
+            return ControlCenterGlassSurface.SLIDER_OR_DEVICE
+        }
+        return ControlCenterGlassSurface.TILES_AND_PANELS
+    }
+
+    fun isEnabled(settings: PanelSettings, surface: ControlCenterGlassSurface): Boolean {
+        if (!settings.enabled || !settings.controlCenterLiquidGlass) return false
+        return when (surface) {
+            ControlCenterGlassSurface.TILES_AND_PANELS -> true
+            ControlCenterGlassSurface.TOP_BUTTON -> settings.controlCenterTopButtonsGlass
+            ControlCenterGlassSurface.SLIDER_OR_DEVICE -> settings.controlCenterSlidersAndDevicesGlass
+            ControlCenterGlassSurface.SECONDARY_PAGE -> settings.controlCenterSecondaryPagesGlass
+        }
+    }
+}
+
 /**
  * Extends NativeLiquidGlass (iOS 26 / iOS 27 AGSL shader) to ColorOS 17
  * SystemUI Control Center (QS tiles, sliders, media cards, detail sheets),
@@ -720,7 +783,7 @@ internal object NativeSystemUiGlass {
         return when {
             isFluidCloudCardHost(view) -> settings.fluidCloudLiquidGlass
             isHeadsUpNotificationHost(view) || isFullScreenBannerHost(view) -> settings.headsUpLiquidGlass
-            isControlCenterHost(view) -> settings.controlCenterLiquidGlass
+            isControlCenterHost(view) -> isControlCenterSurfaceEnabled(settings, view)
             isLockscreenHost(view) || isLockscreenNotificationHost(view) -> settings.lockscreenLiquidGlass
             else -> settings.notificationLiquidGlass
         }
@@ -1364,7 +1427,7 @@ internal object NativeSystemUiGlass {
                 val host = entry.host?.get() ?: return
                 val proxy = entry.proxy ?: return
                 val settings = PanelSettings.read(host.context)
-                if (settings.enabled && settings.controlCenterLiquidGlass) {
+                if (settings.enabled && isControlCenterSurfaceEnabled(settings, host)) {
                     if (entry.lastSettings == settings &&
                         NativeLiquidGlass.isAttached(drawable)) return
                     val night = settings.isNight(host.context)
@@ -1424,7 +1487,11 @@ internal object NativeSystemUiGlass {
             isLockscreenNotificationHost(host) -> LiquidGlassFeature.LOCKSCREEN
             else -> LiquidGlassFeature.NOTIFICATION
         }
-        val enabledForEntry = settings.enabled && isFeatureEnabled(settings, feature)
+        val enabledForEntry = settings.enabled && if (feature == LiquidGlassFeature.CONTROL_CENTER) {
+            isControlCenterSurfaceEnabled(settings, host)
+        } else {
+            isFeatureEnabled(settings, feature)
+        }
         if (enabledForEntry) {
             if (isFullScreenBannerHost(host)) {
                 registerFloatingBlurHost(host, resolveSurfaceControl(host), isHeadsUp = false)
@@ -2282,6 +2349,18 @@ internal object NativeSystemUiGlass {
             return false
         }
         return true
+    }
+
+    private fun isControlCenterSurfaceEnabled(settings: PanelSettings, host: View): Boolean {
+        val names = ArrayList<String>(8)
+        var cur: Any? = host
+        var depth = 0
+        while (cur is View && depth < 8) {
+            names.add(cur.javaClass.name)
+            cur = cur.parent
+            depth++
+        }
+        return ControlCenterGlassRouting.isEnabled(settings, ControlCenterGlassRouting.classify(names))
     }
 
     private fun isControlCenterHost(host: View): Boolean {

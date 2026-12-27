@@ -134,6 +134,18 @@ internal object NativeVolumePercentage {
         return null
     }
 
+    internal fun resolvePillTextColor(customColor: Int?, alpha: Float): Int {
+        val clamped = alpha.coerceIn(0f, 1f)
+        return if (customColor == null) {
+            val a = (TEXT_ALPHA * clamped).roundToInt().coerceIn(0, 255)
+            (a shl 24) or 0x00FFFFFF
+        } else {
+            val baseA = (customColor ushr 24) and 0xFF
+            val a = (baseA * clamped).roundToInt().coerceIn(0, 255)
+            (a shl 24) or (customColor and 0x00FFFFFF)
+        }
+    }
+
     fun drawAfter(slider: View, canvas: Canvas) {
         if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
         val settings = PanelSettings.read(slider.context)
@@ -149,12 +161,39 @@ internal object NativeVolumePercentage {
         resolveVisualRect(slider, tmpRect)
         if (tmpRect.isEmpty) return
 
-        drawPill(slider, canvas, tmpRect, percent, settings.volumePercentageOpacity)
+        drawPill(
+            slider,
+            canvas,
+            tmpRect,
+            percent,
+            settings.volumePercentageOpacity,
+            settings.volumePercentageColor,
+        )
     }
 
-    fun drawAfterControlCenterSlider(slider: View, canvas: Canvas) {
-        if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
+    fun drawControlCenterSlider(slider: View, canvas: Canvas, drawOriginal: () -> Unit) {
         val settings = PanelSettings.read(slider.context)
+        if (!settings.enabled) {
+            drawOriginal()
+            return
+        }
+        val sliderOpacity = settings.controlCenterSliderOpacity.coerceIn(0f, 1f)
+        if (sliderOpacity < 0.999f) {
+            val layerAlpha = (sliderOpacity * 255f).roundToInt().coerceIn(0, 255)
+            val saveCount = canvas.saveLayerAlpha(null, layerAlpha)
+            try {
+                drawOriginal()
+            } finally {
+                canvas.restoreToCount(saveCount)
+            }
+        } else {
+            drawOriginal()
+        }
+        drawAfterControlCenterSlider(slider, canvas, settings)
+    }
+
+    internal fun drawAfterControlCenterSlider(slider: View, canvas: Canvas, settings: PanelSettings) {
+        if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
         if (!settings.enabled) return
         if (!settings.showControlCenterVolumePercentage && !settings.showControlCenterBrightnessPercentage) return
 
@@ -169,7 +208,14 @@ internal object NativeVolumePercentage {
         resolveControlCenterRect(slider, tmpRect)
         if (tmpRect.isEmpty) return
 
-        drawPill(slider, canvas, tmpRect, percent, settings.controlCenterPercentageOpacity)
+        drawPill(
+            slider,
+            canvas,
+            tmpRect,
+            percent,
+            settings.controlCenterPercentageOpacity,
+            settings.controlCenterPercentageColor,
+        )
     }
 
     private fun readPercent(slider: View): Int? {
@@ -182,7 +228,14 @@ internal object NativeVolumePercentage {
         return computePercent(progress, max)
     }
 
-    private fun drawPill(slider: View, canvas: Canvas, rect: Rect, percent: Int, opacity: Float) {
+    private fun drawPill(
+        slider: View,
+        canvas: Canvas,
+        rect: Rect,
+        percent: Int,
+        opacity: Float,
+        customTextColor: Int?,
+    ) {
         val density = slider.resources.displayMetrics.density.coerceAtLeast(1f)
         val capsuleWidthPx = rect.width().toFloat()
         val scale = pillScale(capsuleWidthPx, density)
@@ -228,7 +281,7 @@ internal object NativeVolumePercentage {
         val baseline = pillRect.centerY() - (fontMetrics.ascent + fontMetrics.descent) * 0.5f
 
         pillPaint.color = Color.argb((PILL_BG_ALPHA * alpha).roundToInt().coerceIn(0, 255), 0, 0, 0)
-        textPaint.color = Color.argb((TEXT_ALPHA * alpha).roundToInt().coerceIn(0, 255), 255, 255, 255)
+        textPaint.color = resolvePillTextColor(customTextColor, alpha)
 
         canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
         canvas.drawText(label, cx, baseline, textPaint)

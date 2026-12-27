@@ -77,3 +77,72 @@ internal fun VolumeIconColorPicker(
         onDismiss = dismiss,
     )
 }
+
+@Composable
+internal fun PercentageTextColorRow(
+    title: String,
+    color: Int?,
+    defaultLabel: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalIos27PageColors.current
+    val previewColor = color?.let(::Color) ?: Color.White
+    Ios27ListRow(
+        title = title,
+        onClick = onClick,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (color == null) defaultLabel else "#%08X".format(color),
+                    color = colors.secondaryLabel,
+                    style = Ios27Tokens.Type.Body,
+                )
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .background(previewColor, CircleShape)
+                        .border(1.dp, colors.separator, CircleShape)
+                        .semantics { contentDescription = if (color == null) defaultLabel else "已选颜色" },
+                )
+            }
+        },
+    )
+}
+
+@Composable
+internal fun PercentageTextColorPicker(
+    visible: Boolean,
+    initialColor: Int?,
+    dark: Boolean,
+    backdrop: Backdrop,
+    onSave: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val seed = rememberSaveable { initialColor ?: 0xFFFFFFFF.toInt() }
+    var draft by rememberSaveable { mutableIntStateOf(seed) }
+    var grid by rememberSaveable { mutableIntStateOf(initialColor?.let { colorPickerGridIndex(Color(it)) } ?: 0) }
+    var swatch by rememberSaveable { mutableIntStateOf(if (initialColor == null) 6 else -1) }
+    var opacity by rememberSaveable { mutableFloatStateOf(Color(seed).alpha) }
+    val dismiss = {
+        if (visible) {
+            if (draft != seed) onSave(draft)
+            onDismiss()
+        }
+    }
+    Ios27ColorPickerDialog(
+        visible = visible,
+        file = "12740-35184.json",
+        backdrop = backdrop,
+        colors = LocalIos27PageColors.current,
+        dark = dark,
+        selectedGridIndex = grid,
+        selectedSwatchIndex = swatch,
+        opacity = opacity,
+        onGridSelected = { if (visible) { grid = it; swatch = -1 } },
+        onSwatchSelected = { if (visible) { swatch = it } },
+        onOpacityChange = { if (visible) opacity = it },
+        initialColor = initialColor?.let(::Color),
+        onColorChange = { if (visible) draft = it.toArgb() },
+        onDismiss = dismiss,
+    )
+}

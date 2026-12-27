@@ -125,4 +125,125 @@ class LockscreenNotificationRoutingTest {
         assertEquals(8, notification.effectiveOpticalParams().blurRadius)
         assertEquals(0.5f, notification.effectiveOpticalParams().refractionScale, 0.0001f)
     }
+
+    @Test fun classifiesControlCenterSecondaryPagesWithPriorityOverSliders() {
+        assertEquals(
+            ControlCenterGlassSurface.SECONDARY_PAGE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.detail.OplusQSDetailView"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SECONDARY_PAGE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.viewdialog.ui.view.SysUIViewDialogFrameLayout"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SECONDARY_PAGE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.media.OplusQsMediaDetailPanelDialog"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SECONDARY_PAGE,
+            ControlCenterGlassRouting.classify(
+                listOf(
+                    "com.oplus.systemui.qs.slider.OplusQsDetailToggleSliderLayout",
+                    "com.oplus.systemui.qs.detail.binder.QSDetailContainer",
+                ),
+            ),
+        )
+    }
+
+    @Test fun classifiesControlCenterTopButtonsSlidersDevicesAndDefaultTiles() {
+        assertEquals(
+            ControlCenterGlassSurface.TOP_BUTTON,
+            ControlCenterGlassRouting.classify(
+                listOf(
+                    "com.oplus.systemui.qs.base.spotlight.SpotLightImageButton",
+                    "com.oplus.systemui.plugins.qs.quickentrance.ui.view.OplusQSQuickEntranceContainerView",
+                ),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.TOP_BUTTON,
+            ControlCenterGlassRouting.classify(
+                listOf(
+                    "com.oplus.systemui.qs.base.spotlight.SpotLightImageButton",
+                    "com.oplus.systemui.qs.OplusQuickStatusBarHeader",
+                ),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.TOP_BUTTON,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.OplusQsFooterSettingsSpotLightImageView"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SLIDER_OR_DEVICE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.base.seek.OplusQsVerticalSeekBar"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SLIDER_OR_DEVICE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.widget.OplusQsToggleSliderLayout"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SLIDER_OR_DEVICE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.mydevice.MyDevicePanel"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.SLIDER_OR_DEVICE,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.tiles.OplusDeviceControlsTile"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.TILES_AND_PANELS,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.tileimpl.OplusQSTileView"),
+            ),
+        )
+        assertEquals(
+            ControlCenterGlassSurface.TILES_AND_PANELS,
+            ControlCenterGlassRouting.classify(
+                listOf("com.oplus.systemui.qs.media.OplusQsNormalMediaPanelView"),
+            ),
+        )
+    }
+
+    @Test fun controlCenterMasterAndSubSwitchesGateEachSurface() {
+        val masterOff = PanelSettings(
+            enabled = true,
+            controlCenterLiquidGlass = false,
+            controlCenterTopButtonsGlass = true,
+            controlCenterSlidersAndDevicesGlass = true,
+            controlCenterSecondaryPagesGlass = true,
+        )
+        ControlCenterGlassSurface.entries.forEach { surface ->
+            assertFalse(ControlCenterGlassRouting.isEnabled(masterOff, surface))
+        }
+
+        val selective = PanelSettings(
+            enabled = true,
+            controlCenterLiquidGlass = true,
+            controlCenterTopButtonsGlass = false,
+            controlCenterSlidersAndDevicesGlass = true,
+            controlCenterSecondaryPagesGlass = false,
+        )
+        assertTrue(ControlCenterGlassRouting.isEnabled(selective, ControlCenterGlassSurface.TILES_AND_PANELS))
+        assertFalse(ControlCenterGlassRouting.isEnabled(selective, ControlCenterGlassSurface.TOP_BUTTON))
+        assertTrue(ControlCenterGlassRouting.isEnabled(selective, ControlCenterGlassSurface.SLIDER_OR_DEVICE))
+        assertFalse(ControlCenterGlassRouting.isEnabled(selective, ControlCenterGlassSurface.SECONDARY_PAGE))
+
+        val globalOff = selective.copy(enabled = false)
+        assertFalse(ControlCenterGlassRouting.isEnabled(globalOff, ControlCenterGlassSurface.TILES_AND_PANELS))
+    }
 }

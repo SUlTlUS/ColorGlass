@@ -85,4 +85,13 @@ class NativeVolumePercentageTest {
             ),
         )
     }
+
+    @Test fun resolvesPillTextColorWithDefaultAndCustomArgb() {
+        assertEquals(0xEBFFFFFF.toInt(), NativeVolumePercentage.resolvePillTextColor(null, 1f))
+        assertEquals(0x76FFFFFF.toInt(), NativeVolumePercentage.resolvePillTextColor(null, 0.5f))
+        assertEquals(0x6DD4D4D4, NativeVolumePercentage.resolvePillTextColor(0x6DD4D4D4, 1f))
+        assertEquals(0x37D4D4D4, NativeVolumePercentage.resolvePillTextColor(0x6DD4D4D4, 0.5f))
+        assertEquals(0x00D4D4D4, NativeVolumePercentage.resolvePillTextColor(0x6DD4D4D4, -1f))
+        assertEquals(0x6DD4D4D4, NativeVolumePercentage.resolvePillTextColor(0x6DD4D4D4, 1.8f))
+    }
 }

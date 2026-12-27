@@ -1741,13 +1741,24 @@ class SoundbarModule : XposedModule() {
                 }
                 if (drawMethod != null) {
                     hook(drawMethod).intercept { chain ->
-                        val result = chain.proceed()
-                        runCatching {
-                            val seekBar = chain.thisObject as android.view.View
-                            val canvas = chain.getArg(0) as android.graphics.Canvas
-                            NativeVolumePercentage.drawAfterControlCenterSlider(seekBar, canvas)
-                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center slider percentage draw failed", it) }
-                        result
+                        val seekBar = chain.thisObject as? android.view.View
+                        val canvas = chain.getArg(0) as? android.graphics.Canvas
+                        if (seekBar == null || canvas == null) {
+                            chain.proceed()
+                        } else {
+                            var result: Any? = null
+                            var proceeded = false
+                            runCatching {
+                                NativeVolumePercentage.drawControlCenterSlider(seekBar, canvas) {
+                                    proceeded = true
+                                    result = chain.proceed()
+                                }
+                            }.onFailure {
+                                ModuleDebugLog.w("GlassSoundbar", "Control Center slider draw hook failed", it)
+                                if (!proceeded) result = chain.proceed()
+                            }
+                            result
+                        }
                     }
                 }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center slider percentage hook unavailable", it) }
