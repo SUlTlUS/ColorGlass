@@ -484,6 +484,53 @@ class SoundbarModule : XposedModule() {
                 start()
             }
             runCatching {
+                val scrim = Class.forName("com.android.launcher3.graphics.Scrim", false, param.classLoader)
+                hook(scrim.getDeclaredMethod("draw", android.graphics.Canvas::class.java)).intercept { chain ->
+                    val handled = runCatching {
+                        RecentsBackdrop.drawScrim(chain.thisObject!!, chain.getArg(0) as android.graphics.Canvas)
+                    }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Overview scrim failed", it) }.getOrDefault(false)
+                    if (handled) null else chain.proceed()
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Overview scrim unavailable", it) }
+            val dynamicRadiusHook = runCatching {
+                val manager = Class.forName("com.oplus.graphics.OplusBlurManager", false, param.classLoader)
+                val blurParam = Class.forName("com.oplus.graphics.OplusBlurParam", false, param.classLoader)
+                val setter = manager.getDeclaredMethod(
+                    "setBackgroundBlurRadius", android.view.SurfaceControl.Transaction::class.java,
+                    android.view.SurfaceControl::class.java, Int::class.javaPrimitiveType, blurParam,
+                )
+                hook(setter).intercept { chain ->
+                    val stock = chain.getArg(2) as Int
+                    val radius = RecentsBackdrop.transactionRadius(stock)
+                    if (radius == stock) chain.proceed()
+                    else chain.proceed(arrayOf(chain.getArg(0), chain.getArg(1), radius, chain.getArg(3)))
+                }
+                true
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Overview transaction hook unavailable", it) }
+                .getOrDefault(false)
+            runCatching {
+                val depth = Class.forName(
+                    "com.android.launcher3.uioverrides.states.OplusDepthController", false, param.classLoader,
+                )
+                hook(depth.getDeclaredMethod("setBlur", Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType))
+                    .intercept { chain ->
+                        val controller = chain.thisObject!!
+                        val factor = runCatching { RecentsBackdrop.depthFactor(controller) }.getOrDefault(1f)
+                        val staticBlur = runCatching {
+                            Reflect.fieldOrNull(controller, "mStaticBlurView") is android.view.View &&
+                                Reflect.fieldOrNull(controller, "mCurrentBlur") == -1
+                        }.getOrDefault(false)
+                        if (factor != 1f && (staticBlur || !dynamicRadiusHook)) {
+                            val progress = chain.getArg(0) as Float
+                            val result = chain.proceed(arrayOf((progress * factor).coerceIn(0f, 1f), chain.getArg(1)))
+                            runCatching { Reflect.set(controller, "mBlur", progress) }
+                            result
+                        } else {
+                            RecentsBackdrop.withDepth(factor) { chain.proceed() }
+                        }
+                    }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Overview depth hook unavailable", it) }
+            runCatching {
                 val layerBlurClass = Class.forName(
                     "com.android.launcher3.uioverrides.states.blurdrawable.LayerBlurDrawable",
                     false,
@@ -1030,7 +1077,42 @@ class SoundbarModule : XposedModule() {
                         }
                     }
                     ModuleDebugLog.i("GlassSoundbar", "HeadsUp & FullScreenBanner liquid glass blur hook installed")
+                    viewBlurManagerClass.declaredMethods.filter {
+                        it.name == "refreshHeadsUpMotionMixByProgress" && it.parameterCount == 2
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val result = chain.proceed()
+                            runCatching {
+                                val proxy = chain.getArg(0) ?: return@runCatching
+                                NativeLiquidGlass.updateBannerProgress(proxy, chain.getArg(1) as Float)
+                            }
+                            result
+                        }
+                    }
                 }.onFailure { ModuleDebugLog.w("GlassSoundbar", "HeadsUp ViewBlurManager hook unavailable", it) }
+                runCatching {
+                    val material = Class.forName(
+                        "com.oplus.systemui.notification.row.material.NotificationMaterialColorExImpl",
+                        false, param.classLoader,
+                    )
+                    material.declaredMethods.filter {
+                        it.name == "applyColorTransition" && it.parameterCount == 3 &&
+                            it.parameterTypes[2] == Float::class.javaPrimitiveType
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val result = chain.proceed()
+                            runCatching {
+                                val row = chain.getArg(0) ?: return@runCatching
+                                if (Reflect.call(row, "isHeadsUpState") != true) return@runCatching
+                                val bg = Reflect.fieldOrNull(row, "mBackgroundNormal") ?: return@runCatching
+                                val ext = Reflect.call(bg, "getExt") ?: return@runCatching
+                                val proxy = Reflect.call(ext, "getViewBlurProxy") ?: return@runCatching
+                                NativeLiquidGlass.updateBannerProgress(proxy, chain.getArg(2) as Float)
+                            }
+                            result
+                        }
+                    }
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Banner material transition unavailable", it) }
                 runCatching {
                     val platformBlurMgrClass = Class.forName(
                         "com.oplus.systemui.panelanimation.platformblur.PlatformBlurManagerImpl",

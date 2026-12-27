@@ -86,7 +86,7 @@ import dev.liquidglass.backdrop.drawBackdrop
 import dev.liquidglass.backdrop.effects.blur
 import dev.liquidglass.backdrop.effects.lens
 import dev.liquidglass.backdrop.effects.runtimeShaderEffect
-import dev.liquidglass.backdrop.effects.vibrancy
+import dev.liquidglass.backdrop.effects.colorControls
 import dev.liquidglass.backdrop.highlight.Highlight
 import dev.liquidglass.catalog.components.LiquidButton
 import dev.liquidglass.catalog.components.LiquidButtonStyle
@@ -203,7 +203,7 @@ internal fun LiquidGlassCustomPage(
     val backdrop = rememberLayerBackdrop()
     val sheetBackdrop = rememberLayerBackdrop()
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val content: @Composable androidx.compose.foundation.layout.BoxWithConstraintsScope.() -> Unit = {
         val sheetMaxHeight = (maxHeight * 0.52f).coerceIn(280.dp, 460.dp)
 
         // 1. Full-screen Kyant wallpaper backdrop
@@ -231,7 +231,7 @@ internal fun LiquidGlassCustomPage(
                         val radiusPx = (unifiedRadiusDp * d).coerceAtMost(min(w, h) * 0.5f)
                         val opacityScale = settings.glassOpacityScale()
 
-                        val blurPx = (activeParams.previewBlurDp * d).coerceIn(0f, 70f * d)
+                        val blurPx = activeParams.blurRadius.toFloat()
                         if (blurPx > 0.5f) {
                             blur(blurPx)
                         }
@@ -267,7 +267,7 @@ internal fun LiquidGlassCustomPage(
                             setFloatUniform("uDensity", d)
                             setFloatUniform("uRefractionPx", spec.refractionDp * d * activeParams.refractionScale)
                             setFloatUniform("uBevelPx", spec.bevelDp * d * activeParams.bevelScale)
-                            setFloatUniform("uSaturation", spec.saturation * tier.saturationScale * activeParams.saturationScale)
+                            setFloatUniform("uSaturation", activeParams.effectiveSaturation)
                             setFloatUniform("uBrightness", (spec.brightness * activeParams.depthOrBrightness).coerceIn(0.6f, 1.5f))
                             setFloatUniform("uColorContrast", activeParams.glowOrContrast.coerceIn(0f, 2f))
                             setFloatUniform("uTint", tier.veilR, tier.veilG, tier.veilB, veilAlpha)
@@ -373,7 +373,7 @@ internal fun LiquidGlassCustomPage(
             val sheetShape = RoundedRectangle(36.dp)
             val sheetModifier = if (glass && !native) {
                 val panelTier = LiquidGlassParams.ios27TintProfile(settings.shadeOverlayOpacity, dark, LiquidGlassSurfaceRole.PANEL)
-                val sheetBlurDp = (20f * activeParams.blurMultiplier).coerceIn(0f, 36f)
+                val sheetBlurPx = activeParams.blurRadius.toFloat()
                 val sheetTintAlpha = if (activeParams.customTint) {
                     activeParams.tintAlphaScale.coerceIn(0.08f, 0.95f)
                 } else {
@@ -390,8 +390,8 @@ internal fun LiquidGlassCustomPage(
                         backdrop = backdrop,
                         shape = { sheetShape },
                         effects = {
-                            vibrancy()
-                            if (sheetBlurDp > 0.2f) blur(sheetBlurDp.dp.toPx())
+                            colorControls(saturation = activeParams.effectiveSaturation)
+                            blur(sheetBlurPx)
                             lens(
                                 (16f * activeParams.bevelScale).coerceIn(2f, 32f).dp.toPx(),
                                 (32f * activeParams.refractionScale).coerceIn(0f, 48f).dp.toPx(),
@@ -401,8 +401,8 @@ internal fun LiquidGlassCustomPage(
                         exportedBackdrop = sheetBackdrop,
                         onDrawSurface = {
                             drawRect(
-                                if (dark) Color(0xFF1C1C1E).copy(alpha = sheetTintAlpha)
-                                else Color(0xFFF2F2F7).copy(alpha = sheetTintAlpha),
+                                if (dark) Color(0xFF212121).copy(alpha = sheetTintAlpha)
+                                else Color(0xFFFBFBFB).copy(alpha = sheetTintAlpha),
                             )
                         },
                     )
@@ -556,7 +556,10 @@ internal fun LiquidGlassCustomPage(
                                     val current = def.getter(activeParams)
                                     val normalized = ((current - def.min) / (def.max - def.min)).coerceIn(0f, 1f)
                                     val defaultNormalized = ((def.defaultValue - def.min) / (def.max - def.min)).coerceIn(0f, 1f)
-                                    val label = "${stringResource(def.labelRes)} · ${(current * 100f).roundToInt()}%"
+                                    val displayValue = if (def.labelRes == R.string.liquid_glass_param_blur) {
+                                        "${current.roundToInt()} px"
+                                    } else "${(current * 100f).roundToInt()}%"
+                                    val label = "${stringResource(def.labelRes)} · $displayValue"
                                     SettingsSlider(
                                         title = label,
                                         value = normalized,
@@ -646,6 +649,9 @@ internal fun LiquidGlassCustomPage(
             }
         }
     }
+    CompositionLocalProvider(dev.liquidglass.backdrop.LocalBackdropSaturation provides activeParams.effectiveSaturation) {
+        BoxWithConstraints(Modifier.fillMaxSize(), content = content)
+    }
 }
 
 private data class OpticalSliderDef(
@@ -664,16 +670,16 @@ private fun opticalSliderDefs(
     tintLevel: Float,
     dark: Boolean,
 ): List<OpticalSliderDef> {
-    val linkedBlur = GlassOpticalParams.DEFAULT.resolveBlur(style, tintLevel).blurMultiplier
+    val linkedBlur = LiquidGlassParams.linkedBlurRadius(tintLevel).toFloat()
     val linkedTintAlpha = LiquidGlassParams.ios27TintProfile(tintLevel, dark, LiquidGlassSurfaceRole.PANEL).veilAlpha
     return listOf(
     OpticalSliderDef(
         labelRes = R.string.liquid_glass_param_blur,
-        min = 0f,
-        max = 2.5f,
+        min = 1f,
+        max = 80f,
         defaultValue = linkedBlur,
-        getter = { it.blurMultiplier },
-        setter = { p, v -> p.copy(blurScale = v, customBlur = true) },
+        getter = { it.blurRadius.toFloat() },
+        setter = { p, v -> p.copy(blurRadius = v.roundToInt(), customBlur = true) },
         resetter = { it.resetBlur().resolveBlur(style, tintLevel) },
         isOverridden = { it.customBlur },
     ),

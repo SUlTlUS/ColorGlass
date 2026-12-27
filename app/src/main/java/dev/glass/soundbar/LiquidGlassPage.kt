@@ -172,13 +172,18 @@ internal fun LiquidGlassPage(
                             .padding(top = topInset + 64.dp, bottom = 32.dp),
                     ) {
                         Spacer(Modifier.height(14.dp))
-                        LiquidGlassPreviewCard(
-                            optics = InAppGlassOpticalState(
-                                settings.glassStyle, activeOptical, tintLevel, settings.shadeGlassWhiteVeil,
-                            ),
-                            dark = dark,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        CompositionLocalProvider(
+                            dev.liquidglass.backdrop.LocalBackdropSaturation provides activeOptical.effectiveSaturation,
+                        ) {
+                            LiquidGlassPreviewCard(
+                                optics = InAppGlassOpticalState(
+                                    settings.glassStyle, activeOptical, tintLevel, settings.shadeGlassWhiteVeil,
+                                    density = LocalDensity.current.density,
+                                ),
+                                dark = dark,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         Spacer(Modifier.height(24.dp))
                         LiquidGlassTintSliderCard(
                             value = tintLevel,

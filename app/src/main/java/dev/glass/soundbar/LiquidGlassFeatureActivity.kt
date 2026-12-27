@@ -216,7 +216,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                 }
                                 ShadeBackdropControlsSection(
                                     settings = settings,
-                                    title = stringResource(R.string.shade_backdrop_page_title),
+                                    title = stringResource(R.string.shared_shade_backdrop),
                                     onChange = ::saveSettings,
                                 )
                             }
@@ -236,7 +236,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                 }
                                 ShadeBackdropControlsSection(
                                     settings = settings,
-                                    title = stringResource(R.string.shade_backdrop_page_title),
+                                    title = stringResource(R.string.shared_shade_backdrop),
                                     onChange = ::saveSettings,
                                 )
                             }
@@ -329,6 +329,20 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         detail = featureLiquidGlassDetail(settings, feature),
                                         onClick = openFeatureGlass,
                                     )
+                                }
+                                ShadeBackdropControlsSection(
+                                    title = stringResource(R.string.recents_backdrop_title),
+                                    settings = settings.copy(
+                                        shadeOverlayTone = settings.recentsBackdropTone,
+                                        shadeBackdropOpacity = settings.recentsBackdropOpacity,
+                                        shadeBlurScale = settings.recentsBackdropBlurScale,
+                                    ),
+                                ) { backdrop ->
+                                    saveSettings(settings.copy(
+                                        recentsBackdropTone = backdrop.shadeOverlayTone,
+                                        recentsBackdropOpacity = backdrop.shadeBackdropOpacity,
+                                        recentsBackdropBlurScale = backdrop.shadeBlurScale,
+                                    ))
                                 }
                             }
                         }

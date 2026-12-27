@@ -96,6 +96,14 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 - 类名：`OplusClearAllPanelView`、`OplusCleanStorageView`、`OverviewActionsView`
 - 资源 ID：`btn_clear`、`oplus_clear_all_panel`、`clear_and_clean_panel`、`clean_storage_button`、`overview_actions_view`
 
+#### 后台管理背景
+
+在本地 17.0.2.300 X9U 和 17.0.2.302 的 OplusLauncher APK 中，`RecentContainerView.dispatchDraw` 都先调用 `mOverviewScrim.draw`，再绘制子视图。后台管理与通知中心使用不同进程，各自保存背景设置。
+
+- `graphics.Scrim.draw(Canvas)` 仅处理 `OplusOverviewScrim`。按原始颜色和动画透明度绘制遮罩。LayerBlurDrawable 路径在壁纸上复用遮罩，RenderEffectDrawable 路径直接采样已合成的背景。
+- `OplusDepthController.setBlur(float, boolean)` 仅在 `overviewUi` 状态调整模糊。动态路径只缩放当前调用内的 `OplusBlurManager.setBackgroundBlurRadius` 半径。静态路径受系统模糊层透明度上限约束。
+- 真机验收时分别调节后台管理的色调、透明度和模糊程度，并检查清除按钮、任务卡片文字以及返回桌面后的壁纸。静态 APK 分析无法确认设备实际选择的渲染路径。
+
 ### 3. 桌面底层模糊类混淆字段自适应（`NativeLauncherGlass.kt`）
 
 `resolveWallpaperLayout(target, boundsToSkip)` 使用 `ConcurrentHashMap` 缓存：

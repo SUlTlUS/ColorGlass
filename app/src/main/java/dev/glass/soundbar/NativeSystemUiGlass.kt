@@ -27,6 +27,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal object NotificationFeatureRouting {
+    fun useHeadsUpRowFlag(inStack: Boolean, mode: String?): Boolean =
+        !inStack || mode?.startsWith("SHADE_") != true
+
+    // The row can already be on the keyguard while the shared stack still reports SHADE.
+    fun onKeyguard(row: Boolean?, stack: Int?, tracked: Int?, blurMode: String?): Boolean {
+        if (row == true) return true
+        val state = stack ?: tracked
+        if (state != null) return state == 1
+        return row ?: (blurMode == "WALLPAPER_A" || blurMode == "WALLPAPER_B")
+    }
+
     fun resolveNotificationFeature(isHeadsUp: Boolean, onKeyguard: Boolean): LiquidGlassFeature = when {
         isHeadsUp -> LiquidGlassFeature.HEADS_UP
         onKeyguard -> LiquidGlassFeature.LOCKSCREEN
@@ -67,7 +78,6 @@ internal object NativeSystemUiGlass {
         val config: Any?,
         val role: LiquidGlassSurfaceRole,
         var lastSettings: PanelSettings? = null,
-        var lastScrimBlur: Int = -1,
         var lastFeature: LiquidGlassFeature? = null,
     )
 
@@ -76,7 +86,6 @@ internal object NativeSystemUiGlass {
         val proxy: Any,
         val extRef: WeakReference<Any>? = null,
         var lastSettings: PanelSettings? = null,
-        var lastScrimBlur: Int = -1,
         var isHeadsUp: Boolean = false,
         var lastFeature: LiquidGlassFeature? = null,
     )
@@ -104,6 +113,7 @@ internal object NativeSystemUiGlass {
         val scope: LiquidGlassScope = LiquidGlassScope.LOCKSCREEN,
         val role: LiquidGlassSurfaceRole = LiquidGlassSurfaceRole.BUTTON,
         var lastSettings: PanelSettings? = null,
+        var lastFeature: LiquidGlassFeature? = null,
     )
 
     private val autoBlurCache = WeakHashMap<Drawable, AutoBlurEntry>()
@@ -533,11 +543,12 @@ internal object NativeSystemUiGlass {
         var lastSy: Float = Float.NaN,
     ) : ViewTreeObserver.OnPreDrawListener {
         override fun onPreDraw(): Boolean {
+            val host = hostRef.get() ?: return true
+            val drawable = drawableRef.get() ?: return true
+            if (notificationMap[drawable]?.isHeadsUp == true) NativeLiquidGlass.refreshBannerLabel(drawable, host)
             val behindActive = scrimBackdropReady && scrimBlurAmount > 0.001f
             val frontActive = frontScrimBackdropReady && frontScrimBlurAmount > 0.001f
             if (!behindActive && !frontActive) return true
-            val host = hostRef.get() ?: return true
-            val drawable = drawableRef.get() ?: return true
             if (!host.isAttachedToWindow || !host.isShown || !NativeLiquidGlass.isAttached(drawable)) return true
             trackerMatrix.reset()
             host.transformMatrixToGlobal(trackerMatrix)
@@ -580,14 +591,13 @@ internal object NativeSystemUiGlass {
     }
 
     @Volatile
-    var currentScrimBlurRadius: Int = 0
-        private set
-
-    @Volatile
-    private var currentStatusBarState: Int = 0
+    private var currentStatusBarState: Int? = null
 
     fun onStatusBarStateChanged(state: Int) {
+        if (currentStatusBarState == state) return
         currentStatusBarState = state
+        notificationMap.values.forEach { it.host.get()?.postInvalidateOnAnimation() }
+        platformControlCache.values.forEach { it.host?.get()?.postInvalidateOnAnimation() }
     }
 
     internal fun resolveNotificationFeature(isHeadsUp: Boolean, onKeyguard: Boolean): LiquidGlassFeature =
@@ -596,31 +606,36 @@ internal object NativeSystemUiGlass {
     internal fun isFeatureEnabled(settings: PanelSettings, feature: LiquidGlassFeature): Boolean =
         NotificationFeatureRouting.isFeatureEnabled(settings, feature)
 
-    internal fun resolveStatusBarState(host: View?, ext: Any? = null): Int? {
-        var cur: Any? = host
-        var depth = 0
-        while (cur is View && depth < 10) {
-            val cls = cur.javaClass
-            if (cls.name == "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout" ||
-                cls.simpleName == "NotificationStackScrollLayout"
-            ) {
-                val state = runCatching { Reflect.fieldOrNull(cur, "mStatusBarState") as? Int }.getOrNull()
-                if (state != null) return state
+    private fun isLockscreenNotificationHost(host: View, ext: Any? = null): Boolean {
+        var cur: View? = host
+        var row: Boolean? = null
+        var stack: Int? = null
+        while (cur != null) {
+            val view = cur
+            val name = view.javaClass.simpleName
+            if (name == "ExpandableNotificationRow" || name == "NotificationBackgroundView") {
+                row = runCatching { Reflect.fieldOrNull(view, "mOnKeyguard") as? Boolean }.getOrNull() ?: row
+                if (row == true) return true
+            }
+            if (name == "NotificationStackScrollLayout") {
+                stack = runCatching { Reflect.fieldOrNull(view, "mStatusBarState") as? Int }.getOrNull()
                 break
             }
-            cur = cur.parent
-            depth++
+            cur = view.parent as? View
         }
-        if (ext != null) {
-            val blurModeName = runCatching { Reflect.fieldOrNull(ext, "notificationBlurMode")?.toString() }.getOrNull()
-            if (blurModeName == "WALLPAPER_A" || blurModeName == "WALLPAPER_B") return 1
-            if (blurModeName == "SHADE_LIGHT" || blurModeName == "SHADE_DARK") return 0
+        if (ext != null && row == null) {
+            row = runCatching {
+                val entry = Reflect.fieldOrNull(ext, "entry") ?: return@runCatching null
+                val owner = Reflect.call(entry, "getRow") ?: return@runCatching null
+                Reflect.fieldOrNull(owner, "mOnKeyguard") as? Boolean
+            }.getOrNull()
         }
-        return currentStatusBarState
+        val tracked = currentStatusBarState
+        val mode = if (ext != null && row == null && stack == null && tracked == null) {
+            runCatching { Reflect.fieldOrNull(ext, "notificationBlurMode")?.toString() }.getOrNull()
+        } else null
+        return NotificationFeatureRouting.onKeyguard(row, stack, tracked, mode)
     }
-
-    private fun isLockscreenNotificationHost(host: View, ext: Any? = null): Boolean =
-        resolveStatusBarState(host, ext) == 1
 
     private fun resolveNotificationFeature(host: View, ext: Any? = null): LiquidGlassFeature =
         resolveNotificationFeature(
@@ -701,7 +716,7 @@ internal object NativeSystemUiGlass {
         val ctx = resolveContext(view?.context) ?: return false
         val settings = PanelSettings.read(ctx)
         if (!settings.enabled) return false
-        if (view == null) return settings.notificationLiquidGlass || settings.headsUpLiquidGlass
+        if (view == null) return shouldHideNotificationStroke(ctx)
         return when {
             isFluidCloudCardHost(view) -> settings.fluidCloudLiquidGlass
             isHeadsUpNotificationHost(view) || isFullScreenBannerHost(view) -> settings.headsUpLiquidGlass
@@ -783,6 +798,7 @@ internal object NativeSystemUiGlass {
             }
             Reflect.call(proxy, "setBlurType", platformStaticType)
             // setBlurType may have lazily initialized platformBlurHelper$delegate; clear its rule too.
+            NativeLiquidGlass.trackBanner(proxy, viewBlurManager, true)
             bypassPlatformExcludeRules(proxy, bypass = true)
             syncPlatformBlurWindow(proxy, view)
             (Reflect.call(proxy, "getBlurDrawable", null) as? Drawable)?.let { drawable ->
@@ -806,6 +822,7 @@ internal object NativeSystemUiGlass {
             val proxy = Reflect.call(viewBlurManager, "getBlurProxyForView", view)
                 ?: (Reflect.field(viewBlurManager, "viewBlurProxyes") as? Map<*, *>)?.get(view)
                 ?: return@runCatching
+            NativeLiquidGlass.trackBanner(proxy, null, false)
             bypassPlatformExcludeRules(proxy, bypass = false)
             syncPlatformBlurWindow(proxy, view)
         }
@@ -868,11 +885,10 @@ internal object NativeSystemUiGlass {
             val systemUiApp = resolveSystemUiAppContext() ?: return@runCatching false
             if (systemUiApp.applicationContext == null) return@runCatching false
 
-            val density = cardBgView.resources.displayMetrics.density.coerceAtLeast(1f)
             val eff = settings.forFeature(LiquidGlassFeature.FLUID_CLOUD)
             val opticalParams = eff.effectiveOpticalParams(settings.glassStyle)
             // ContinuousBlurDrawable removes itself if blurRadius <= 0; clamp to [1, 80].
-            val targetRadius = (20f * opticalParams.blurMultiplier * density).roundToInt().coerceIn(1, 80)
+            val targetRadius = opticalParams.blurRadius
 
             // Build & configure BlurDrawable BEFORE clearing stock ViewRootManager blur so any
             // unexpected failure leaves stock material intact instead of a transparent card.
@@ -913,6 +929,7 @@ internal object NativeSystemUiGlass {
             if (!fluidCardStockBackgrounds.containsKey(cardBgView) && cardBgView.background !== fluidCardBlurs[cardBgView]) {
                 fluidCardStockBackgrounds[cardBgView] = cardBgView.background
             }
+            fluidCardStockBackgrounds[cardBgView]?.let { NativeLiquidGlass.rememberDirectColor(blurDrawable, it) }
             // Clear any previous SurfaceFlinger BackgroundBlurDrawable region on this ViewRootManager.
             val vrm = viewRootManager
                 ?: fluidCardViewRootManagers[cardBgView]?.get()
@@ -1173,9 +1190,8 @@ internal object NativeSystemUiGlass {
     }
 
     /**
-     * Records scrim_behind (Shade/QS) and scrim_in_front (Lock Screen PIN Bouncer)
-     * already-blurred & tinted full-screen backdrops into RenderNodes so tiles,
-     * notification cards, and PIN keys can refract them directly.
+     * Records the shared shade backdrop for notification cards and control center tiles,
+     * plus the front scrim used by lockscreen surfaces such as PIN keys.
      */
     fun onScrimDraw(view: View, canvas: Canvas, drawOriginal: (Canvas) -> Unit): Boolean {
         val isFront = view === scrimFrontViewRef?.get()
@@ -1349,8 +1365,7 @@ internal object NativeSystemUiGlass {
                 val proxy = entry.proxy ?: return
                 val settings = PanelSettings.read(host.context)
                 if (settings.enabled && settings.controlCenterLiquidGlass) {
-                    val scrimBlur = currentScrimBlurRadius
-                    if (entry.lastSettings == settings && entry.lastScrimBlur == scrimBlur &&
+                    if (entry.lastSettings == settings &&
                         NativeLiquidGlass.isAttached(drawable)) return
                     val night = settings.isNight(host.context)
                     val useSliderParams = entry.role == LiquidGlassSurfaceRole.SLIDER_TRACK ||
@@ -1378,12 +1393,10 @@ internal object NativeSystemUiGlass {
                             radiusDp = settings.glassCornerRadiusDp,
                         )) {
                         entry.lastSettings = settings
-                        entry.lastScrimBlur = scrimBlur
                         ensureMotionTracker(host, drawable)
                     }
                 } else if (entry.lastSettings != null) {
                     entry.lastSettings = null
-                    entry.lastScrimBlur = -1
                     removeMotionTracker(drawable)
                     NativeLiquidGlass.detachDrawable(drawable)
                 }
@@ -1416,8 +1429,7 @@ internal object NativeSystemUiGlass {
             if (isFullScreenBannerHost(host)) {
                 registerFloatingBlurHost(host, resolveSurfaceControl(host), isHeadsUp = false)
             }
-            val scrimBlur = currentScrimBlurRadius
-            if (entry.lastSettings == settings && entry.lastScrimBlur == scrimBlur &&
+            if (entry.lastSettings == settings &&
                 entry.lastFeature == feature && NativeLiquidGlass.isAttached(drawable)) return
             val night = settings.isNight(host.context)
             val tone = if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
@@ -1439,7 +1451,6 @@ internal object NativeSystemUiGlass {
                     radiusDp = settings.glassCornerRadiusDp,
                 )) {
                 entry.lastSettings = settings
-                entry.lastScrimBlur = scrimBlur
                 entry.lastFeature = feature
                 ensureMotionTracker(host, drawable)
             }
@@ -1448,7 +1459,6 @@ internal object NativeSystemUiGlass {
                 unregisterFloatingBlurHost(host)
             }
             entry.lastSettings = null
-            entry.lastScrimBlur = -1
             entry.lastFeature = null
             removeMotionTracker(drawable)
             NativeLiquidGlass.detachDrawable(drawable)
@@ -1574,7 +1584,6 @@ internal object NativeSystemUiGlass {
                 }
                 state.modified = false
             }
-            currentScrimBlurRadius = state.original.radius
             return
         }
 
@@ -1588,7 +1597,6 @@ internal object NativeSystemUiGlass {
             if (targetMotionRadius != null) {
                 Reflect.call(config, "setMotionBlurRadius", targetMotionRadius)
             }
-            currentScrimBlurRadius = targetRadius
 
             if (opacityScale <= 0.001f) {
                 val none = NativeLiquidGlass.clearMixConfig(proxy.javaClass.classLoader)
@@ -1663,16 +1671,24 @@ internal object NativeSystemUiGlass {
             .getOrNull() ?: return
         if (actual.javaClass.simpleName != "PlatformBlurDrawable") return
 
-        val entry = notificationMap.getOrPut(actual) {
-            NotificationEntry(WeakReference(bgView), proxy, extRef = WeakReference(ext))
+        val previous = notificationMap[actual]
+        val entry = if (previous != null && previous.host.get() === bgView &&
+            previous.proxy === proxy && previous.extRef?.get() === ext
+        ) previous else {
+            if (previous != null) {
+                removeMotionTracker(actual)
+                NativeLiquidGlass.detachDrawable(actual)
+            }
+            NotificationEntry(WeakReference(bgView), proxy, extRef = WeakReference(ext)).also {
+                notificationMap[actual] = it
+            }
         }
         entry.isHeadsUp = isHeadsUp
 
         val enabledForNotification = settings.enabled && isFeatureEnabled(settings, feature)
         if (enabledForNotification) {
-            val scrimBlur = currentScrimBlurRadius
-            if (entry.lastSettings == settings && entry.lastScrimBlur == scrimBlur &&
-                entry.lastFeature == feature && NativeLiquidGlass.isAttached(actual)) return
+            if (entry.lastSettings == settings &&
+                entry.lastFeature == feature && NativeLiquidGlass.matchesNotification(actual, bgView, proxy)) return
             val night = settings.isNight(bgView.context)
             val tone = if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
             val eff = settings.forFeature(feature)
@@ -1693,7 +1709,6 @@ internal object NativeSystemUiGlass {
                     radiusDp = settings.glassCornerRadiusDp,
                 )) {
                 entry.lastSettings = settings
-                entry.lastScrimBlur = scrimBlur
                 entry.lastFeature = feature
                 ensureMotionTracker(bgView, actual)
             }
@@ -1702,7 +1717,6 @@ internal object NativeSystemUiGlass {
                 unregisterFloatingBlurHost(bgView)
             }
             entry.lastSettings = null
-            entry.lastScrimBlur = -1
             entry.lastFeature = null
             removeMotionTracker(actual)
             NativeLiquidGlass.detachDrawable(actual)
@@ -1713,28 +1727,26 @@ internal object NativeSystemUiGlass {
         if (drawingNotification.get() == true || NativeLiquidGlass.isDrawing()) return false
         val notifEntry = notificationMap[drawable]
         if (notifEntry != null) {
-            if (notifEntry.lastSettings == null || !NativeLiquidGlass.isAttached(drawable)) return false
-            val host = notifEntry.host.get()
-            if (host != null) {
+            val host = notifEntry.host.get() ?: return false
+            run {
                 val liveSettings = PanelSettings.read(host.context)
                 val liveFeature = resolveNotificationFeature(host, notifEntry.extRef?.get())
                 val liveHeadsUp = liveFeature == LiquidGlassFeature.HEADS_UP
                 notifEntry.isHeadsUp = liveHeadsUp
                 val enabledNow = liveSettings.enabled && isFeatureEnabled(liveSettings, liveFeature)
                 if (!enabledNow) {
+                    if (notifEntry.lastSettings == null) return false
                     if (isFloatingHostRegistered(host)) {
                         unregisterFloatingBlurHost(host)
                     }
                     notifEntry.lastSettings = null
-                    notifEntry.lastScrimBlur = -1
                     notifEntry.lastFeature = null
                     removeMotionTracker(drawable)
                     NativeLiquidGlass.detachDrawable(drawable)
                     return false
                 }
-                val liveScrimBlur = currentScrimBlurRadius
                 if (notifEntry.lastFeature != liveFeature || notifEntry.lastSettings != liveSettings ||
-                    notifEntry.lastScrimBlur != liveScrimBlur
+                    !NativeLiquidGlass.matchesNotification(drawable, host, notifEntry.proxy)
                 ) {
                     val night = liveSettings.isNight(host.context)
                     val tone = if (night) liveSettings.liquidPanelDarkTone else liveSettings.liquidPanelTone
@@ -1757,9 +1769,8 @@ internal object NativeSystemUiGlass {
                         )
                     ) {
                         notifEntry.lastSettings = liveSettings
-                        notifEntry.lastScrimBlur = liveScrimBlur
                         notifEntry.lastFeature = liveFeature
-                    }
+                    } else return false
                 }
                 if (liveHeadsUp && !floatingBlurActive) {
                     registerFloatingBlurHost(host, resolveSurfaceControl(host), isHeadsUp = true)
@@ -1821,7 +1832,7 @@ internal object NativeSystemUiGlass {
                     WeakReference(host),
                     proxy,
                     config,
-                    LiquidGlassSurfaceRole.PANEL,
+                    LockscreenPanelGlass.role,
                 )
             }
             attachLockscreenCapsule(host, drawable, proxy, entry)
@@ -1829,20 +1840,21 @@ internal object NativeSystemUiGlass {
             val settings = PanelSettings.read(host.context)
             val eff = settings.forFeature(LiquidGlassFeature.LOCKSCREEN)
             if (settings.enabled && settings.lockscreenLiquidGlass) {
-                stripDirectBlurNativeEffects(drawable, host, overrideBlurRadius = false)
+                val optics = eff.effectiveOpticalParams(settings.glassStyle)
+                stripDirectBlurNativeEffects(drawable, optics.blurRadius)
                 val night = settings.isNight(host.context)
                 val tone = if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
                 NativeLiquidGlass.attachDirectBlur(
                     host = host,
                     drawable = drawable,
-                    role = LiquidGlassSurfaceRole.PANEL,
+                    role = LockscreenPanelGlass.role,
                     style = settings.glassStyle,
                     tone = tone,
                     highlightEnabled = true,
                     tintEnabled = settings.shadeGlassWhiteVeil,
                     dispersion = settings.dispersion,
                     opacityScale = eff.glassOpacityScale(),
-                    opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
+                    opticalParams = optics,
                     scope = LiquidGlassScope.LOCKSCREEN,
                 )
             } else if (NativeLiquidGlass.isDirectBlurTarget(drawable)) {
@@ -1862,7 +1874,7 @@ internal object NativeSystemUiGlass {
                     host = host,
                     drawable = drawable,
                     proxy = proxy,
-                    role = LiquidGlassSurfaceRole.PANEL,
+                    role = entry.role,
                     style = settings.glassStyle,
                     tone = tone,
                     highlightEnabled = true,
@@ -1888,10 +1900,11 @@ internal object NativeSystemUiGlass {
         val host = runCatching { Reflect.field(holder, "host") as? View }.getOrNull() ?: return
         val settings = PanelSettings.read(host.context)
         if (settings.enabled && settings.lockscreenLiquidGlass) {
-            stripDirectBlurNativeEffects(blurDrawable, host, overrideBlurRadius = false)
+            val eff = settings.forFeature(LiquidGlassFeature.LOCKSCREEN)
+            val optics = eff.effectiveOpticalParams(settings.glassStyle)
+            stripDirectBlurNativeEffects(blurDrawable, optics.blurRadius)
             val night = settings.isNight(host.context)
             val tone = if (night) settings.liquidSliderDarkTone else settings.liquidSliderTone
-            val eff = settings.forFeature(LiquidGlassFeature.LOCKSCREEN)
             if (NativeLiquidGlass.attachDirectBlur(
                     host = host,
                     drawable = blurDrawable,
@@ -1902,7 +1915,7 @@ internal object NativeSystemUiGlass {
                     tintEnabled = settings.shadeGlassWhiteVeil,
                     dispersion = settings.dispersion,
                     opacityScale = eff.glassOpacityScale(),
-                    opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
+                    opticalParams = optics,
                     scope = LiquidGlassScope.LOCKSCREEN,
                 )) {
                 ensureMotionTracker(host, blurDrawable)
@@ -1921,37 +1934,26 @@ internal object NativeSystemUiGlass {
         else -> LiquidGlassFeature.LOCKSCREEN
     }
 
-    private fun isDirectBlurEnabled(
-        host: View,
-        entry: AffordanceBlurEntry,
-        settings: PanelSettings,
-    ): Boolean {
-        if (!settings.enabled) return false
-        return isFeatureEnabled(settings, directBlurFeature(host, entry))
-    }
-
     fun drawDirectBlur(drawable: Drawable, canvas: Canvas, drawOriginal: (Canvas) -> Unit): Boolean {
         if (NativeLiquidGlass.isDrawing()) return false
         if (!NativeLiquidGlass.isDirectBlurTarget(drawable)) {
             val entry = affordanceBlurCache.getOrPut(drawable) { classifyAffordanceBlur(drawable) }
             val host = entry.host?.get() ?: return false
             val settings = PanelSettings.read(host.context)
-            val enabled = isDirectBlurEnabled(host, entry, settings)
+            val feature = directBlurFeature(host, entry)
+            val enabled = settings.enabled && isFeatureEnabled(settings, feature)
             if (enabled) {
                 val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
                 val boundsH = drawable.bounds.height()
-                if (entry.role == LiquidGlassSurfaceRole.PANEL && boundsH > 0 && boundsH < (44f * density).roundToInt()) {
+                if (entry.scope == LiquidGlassScope.NOTIFICATION && entry.role == LiquidGlassSurfaceRole.PANEL &&
+                    boundsH > 0 && boundsH < (44f * density).roundToInt()
+                ) {
                     return false
                 }
                 if (entry.lastSettings != settings || !NativeLiquidGlass.isDirectBlurTarget(drawable)) {
-                    val eff = settings.forFeature(directBlurFeature(host, entry))
+                    val eff = settings.forFeature(feature)
                     val opticalParams = eff.effectiveOpticalParams(settings.glassStyle)
-                    val targetBlurDp = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
-                        (20f * opticalParams.blurMultiplier).coerceIn(0f, 36f)
-                    } else {
-                        10f
-                    }
-                    stripDirectBlurNativeEffects(drawable, host, blurRadiusDp = targetBlurDp)
+                    stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius)
                     val night = settings.isNight(host.context)
                     val tone = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
                         if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
@@ -1973,6 +1975,7 @@ internal object NativeSystemUiGlass {
                             radiusDp = settings.glassCornerRadiusDp,
                         )) {
                         entry.lastSettings = settings
+                        entry.lastFeature = feature
                         if (entry.scope == LiquidGlassScope.NOTIFICATION) {
                             ensureMotionTracker(host, drawable)
                         }
@@ -1988,7 +1991,8 @@ internal object NativeSystemUiGlass {
                 val host = entry.host?.get()
                 if (host != null) {
                     val settings = PanelSettings.read(host.context)
-                    val enabled = isDirectBlurEnabled(host, entry, settings)
+                    val feature = directBlurFeature(host, entry)
+                    val enabled = settings.enabled && isFeatureEnabled(settings, feature)
                     if (!enabled) {
                         entry.lastSettings = null
                         if (fluidCardBlurs.containsKey(host)) {
@@ -1998,15 +2002,10 @@ internal object NativeSystemUiGlass {
                             NativeLiquidGlass.detachDrawable(drawable)
                         }
                         return false
-                    } else if (entry.lastSettings != settings) {
-                        val eff = settings.forFeature(directBlurFeature(host, entry))
+                    } else if (entry.lastSettings != settings || entry.lastFeature != feature) {
+                        val eff = settings.forFeature(feature)
                         val opticalParams = eff.effectiveOpticalParams(settings.glassStyle)
-                        val targetBlurDp = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
-                            (20f * opticalParams.blurMultiplier).coerceIn(0f, 36f)
-                        } else {
-                            10f
-                        }
-                        stripDirectBlurNativeEffects(drawable, host, blurRadiusDp = targetBlurDp)
+                        stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius)
                         val night = settings.isNight(host.context)
                         val tone = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
                             if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
@@ -2028,6 +2027,7 @@ internal object NativeSystemUiGlass {
                             radiusDp = settings.glassCornerRadiusDp,
                         )
                         entry.lastSettings = settings
+                        entry.lastFeature = feature
                     }
                 }
             }
@@ -2096,7 +2096,7 @@ internal object NativeSystemUiGlass {
         val hostName = host.javaClass.name
         if (hostName == "com.oplus.keyguard.ui.base.widget.OplusLaunchableImageView" ||
             hostName == "com.oplus.systemui.keyguard.view.OplusLaunchableImageView") {
-            return AffordanceBlurEntry(WeakReference(host), LiquidGlassScope.LOCKSCREEN)
+            return AffordanceBlurEntry(WeakReference(host), LiquidGlassScope.LOCKSCREEN, LockscreenPanelGlass.role)
         }
         if (isNotificationMenuButtonHost(host, drawable)) {
             return AffordanceBlurEntry(WeakReference(host), LiquidGlassScope.NOTIFICATION, LiquidGlassSurfaceRole.BUTTON)
@@ -2147,24 +2147,19 @@ internal object NativeSystemUiGlass {
 
     private fun stripDirectBlurNativeEffects(
         blurDrawable: Drawable,
-        host: View,
-        overrideBlurRadius: Boolean = true,
-        blurRadiusDp: Float = 10f,
+        targetRadius: Int,
     ) {
+        NativeLiquidGlass.rememberDirectColor(blurDrawable)
         runCatching { Reflect.call(blurDrawable, "setGradientStrokeLineParams", null) }
         runCatching { Reflect.call(blurDrawable, "setOpticsParams", null) }
         runCatching { Reflect.call(blurDrawable, "setInnerShadowParams", null) }
         runCatching { Reflect.call(blurDrawable, "setShaderBlendParams", ArrayList<Any>()) }
-        if (overrideBlurRadius) {
-            runCatching {
-                val blurParams = Reflect.call(blurDrawable, "getBlurParams")
-                if (blurParams != null) {
-                    val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
-                    val targetRadius = (blurRadiusDp * density).roundToInt().coerceIn(1, 80)
-                    Reflect.call(blurParams, "setBlurRadius", targetRadius)
-                    runCatching { Reflect.call(blurDrawable, "setBlurParamsSync", blurParams) }
-                        .onFailure { Reflect.call(blurDrawable, "setBlurParams", blurParams) }
-                }
+        runCatching {
+            val blurParams = Reflect.call(blurDrawable, "getBlurParams")
+            if (blurParams != null) {
+                Reflect.call(blurParams, "setBlurRadius", targetRadius)
+                runCatching { Reflect.call(blurDrawable, "setBlurParamsSync", blurParams) }
+                    .onFailure { Reflect.call(blurDrawable, "setBlurParams", blurParams) }
             }
         }
     }
@@ -2204,15 +2199,14 @@ internal object NativeSystemUiGlass {
     }
 
     private fun isHeadsUpNotificationHost(host: View, ext: Any? = null): Boolean {
-        if (ext != null) {
-            val fromRow = runCatching {
+        val fromRow = if (ext != null) {
+            runCatching {
                 val entry = Reflect.fieldOrNull(ext, "entry") ?: return@runCatching false
                 val row = Reflect.call(entry, "getRow") ?: return@runCatching false
                 val rowEx = Reflect.fieldOrNull(row, "mRowEx") ?: return@runCatching false
                 Reflect.call(rowEx, "isHeadsUpView") == true
             }.getOrDefault(false)
-            if (fromRow) return true
-        }
+        } else false
         var cur: Any? = host
         var depth = 0
         while (cur is View && depth < 10) {
@@ -2221,10 +2215,14 @@ internal object NativeSystemUiGlass {
                 name.startsWith("com.oplus.systemui.notification.headsup.")) {
                 return true
             }
+            if (fromRow && cur.javaClass.simpleName == "NotificationStackScrollLayout") {
+                val mode = ext?.let { Reflect.fieldOrNull(it, "notificationBlurMode")?.toString() }
+                return NotificationFeatureRouting.useHeadsUpRowFlag(true, mode)
+            }
             cur = cur.parent
             depth++
         }
-        return false
+        return fromRow
     }
 
     private fun isFullScreenBannerHost(host: View): Boolean {

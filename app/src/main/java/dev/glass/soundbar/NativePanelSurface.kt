@@ -11,13 +11,13 @@ internal class NativePanelSurface(private val config: Any) {
         panel: Boolean,
         liquidGlass: Boolean = false,
         clearMix: Any? = null,
-        glassStyle: LiquidGlassStyle = LiquidGlassStyle.IOS27,
+        blurRadius: Int = GlassOpticalParams.DEFAULT.blurRadius,
         tintEnabled: Boolean = true,
         adjustSlider: Boolean = false,
         opacityScale: Float = 1f,
     ) {
         preset = when {
-            panel && liquidGlass -> baseline.liquidGlass(clearMix, LiquidGlassParams.blurRadius(LiquidGlassSurfaceRole.PANEL, glassStyle))
+            panel && liquidGlass -> baseline.liquidGlass(clearMix, blurRadius)
             !tintEnabled || opacityScale <= 0.001f -> baseline.untinted(clearMix)
             panel -> baseline.toned(amount, panel = true, opacityScale = opacityScale)
             adjustSlider -> baseline.tonedSlider(amount, opacityScale = opacityScale)

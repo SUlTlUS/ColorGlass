@@ -38,6 +38,7 @@
     <string name="shade_overlay_tone_title">背景叠加色深浅</string>
     <string name="shade_overlay_opacity_title">背景叠加色透明度</string>
     <string name="shade_blur_scale_title">背景模糊程度</string>
+    <string name="shared_shade_backdrop">通知和控制中心共用背景</string>
     <string name="section_adjustments">调节参数</string>
     <string name="section_display">显示</string>
     <string name="section_game_volume">游戏内音量条</string>
@@ -174,8 +175,8 @@
     <string name="liquid_glass_preview_search">搜索</string>
     <string name="liquid_glass_tint_caption">“透明”更通透，“色调”可增加不透明度，提升内容和控制项的对比度。</string>
     <string name="liquid_glass_tint_disabled_by_custom">在“自定义参数”中还原“叠加不透明度”即可重新启用滑块。</string>
-    <string name="liquid_glass_tint_disabled_by_blur">在“自定义参数”中还原“模糊程度”即可重新启用滑块。</string>
-    <string name="liquid_glass_tint_disabled_by_both">在“自定义参数”中还原“模糊程度”和“叠加不透明度”即可重新启用滑块。</string>
+    <string name="liquid_glass_tint_disabled_by_blur">在“自定义参数”中还原“模糊半径”即可重新启用滑块。</string>
+    <string name="liquid_glass_tint_disabled_by_both">在“自定义参数”中还原“模糊半径”和“叠加不透明度”即可重新启用滑块。</string>
     <string name="liquid_glass_mode_clear">更透明</string>
     <string name="liquid_glass_mode_balanced">默认</string>
     <string name="liquid_glass_mode_tinted">色调更深</string>
@@ -183,6 +184,7 @@
     <string name="liquid_glass_reset_to_global">恢复跟随全局</string>
     <string name="launcher_liquid_glass_title">桌面液态玻璃</string>
     <string name="recents_liquid_glass_title">后台管理</string>
+    <string name="recents_backdrop_title">后台管理背景</string>
     <string name="scope_launcher">桌面</string>
     <string name="cd_back">返回</string>
 
@@ -197,7 +199,7 @@
     <string name="liquid_glass_preset_crystal">水晶</string>
     <string name="liquid_glass_preset_custom">自定义</string>
     <string name="liquid_glass_custom_saved_hint">已保留自定义参数</string>
-    <string name="liquid_glass_param_blur">模糊程度</string>
+    <string name="liquid_glass_param_blur">模糊半径</string>
     <string name="liquid_glass_param_refraction">折射强度</string>
     <string name="liquid_glass_param_bevel">斜面宽度</string>
     <string name="liquid_glass_param_dispersion">色散强度</string>

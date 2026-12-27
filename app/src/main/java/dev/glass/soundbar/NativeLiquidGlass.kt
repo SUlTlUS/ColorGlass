@@ -14,11 +14,16 @@ import java.util.IdentityHashMap
 import java.util.WeakHashMap
 import kotlin.math.min
 
-internal enum class LiquidGlassScope {
+internal object LockscreenPanelGlass {
+    val role = LiquidGlassSurfaceRole.PANEL
+}
+
+internal enum class LiquidGlassScope(val usesCapturedScrim: Boolean = false) {
     VOLUME,
-    NOTIFICATION,
-    CONTROL_CENTER,
-    LOCKSCREEN,
+    NOTIFICATION(usesCapturedScrim = true),
+    CONTROL_CENTER(usesCapturedScrim = true),
+    LOCKSCREEN(usesCapturedScrim = true),
+    RECENTS,
     LAUNCHER,
 }
 
@@ -47,31 +52,7 @@ internal object NativeLiquidGlass {
     private class Renderer(
         val node: RenderNode = RenderNode("SoundbarLiquidGlass"),
     ) {
-        private var blurRadiusPx = 0f
-        private var backdropBlur: RenderEffect? = null
         var lastState: ShaderState? = null
-
-        fun glassEffect(shader: RuntimeShader, state: ShaderState): RenderEffect {
-            val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            if (state.scope == LiquidGlassScope.VOLUME ||
-                state.scope == LiquidGlassScope.CONTROL_CENTER ||
-                state.scope == LiquidGlassScope.NOTIFICATION ||
-                state.scope == LiquidGlassScope.LAUNCHER ||
-                state.role != LiquidGlassSurfaceRole.BUTTON ||
-                state.style != LiquidGlassStyle.IOS27
-            ) return lens
-            val radius = state.opticalParams.extraButtonBlurDp() * state.density
-            if (radius < 0.5f) return lens
-            // SystemUI and the launcher already supply blurred pixels. Only blur
-            // the backdrop further, before the lens, highlight and foreground.
-            val blur = backdropBlur?.takeIf { blurRadiusPx == radius }
-                ?: RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).also {
-                    backdropBlur = it
-                    blurRadiusPx = radius
-                }
-            return RenderEffect.createChainEffect(lens, blur)
-        }
-
         fun obtainShader(style: LiquidGlassStyle): RuntimeShader? = obtainSharedShader(style)
 
         fun markFailed(style: LiquidGlassStyle) {
@@ -157,9 +138,9 @@ internal object NativeLiquidGlass {
                 night = night,
                 amount = clampedProgress,
                 target = target,
+                sampledTintArgb = directTint(host, host.background),
             )
-            val blurDp = (10f * opticalParams.blurMultiplier).coerceIn(0f, 36f)
-            val blurPx = blurDp * density * clampedProgress
+            val blurPx = opticalParams.blurRadius * clampedProgress
             val glassShaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
             val hasOffset = kotlin.math.abs(offsetX) > 0.5f || kotlin.math.abs(offsetY) > 0.5f
             val blurEffect = if (blurPx >= 0.5f) {
@@ -239,6 +220,13 @@ internal object NativeLiquidGlass {
     fun originalPreset(config: Any): NativeSurfacePreset? = savedConfigs[config]?.original
 
     fun isAttached(drawable: Drawable): Boolean = targets.containsKey(drawable)
+
+    internal fun matchesNotification(drawable: Drawable, host: View, proxy: Any): Boolean {
+        val target = targets[drawable] ?: return false
+        return target.scope == LiquidGlassScope.NOTIFICATION && target.host.get() === host &&
+            target.proxy === proxy && target.config != null &&
+            target.config === runCatching { Reflect.call(proxy, "getBlurConfig") }.getOrNull()
+    }
 
     fun isDirectBlurTarget(drawable: Drawable): Boolean = targets[drawable]?.let { it.proxy == null } == true
 
@@ -350,16 +338,14 @@ internal object NativeLiquidGlass {
     ): Boolean {
         return runCatching {
             val config = runCatching { Reflect.call(proxy, "getBlurConfig") }.getOrNull() ?: return@runCatching false
+            val previous = targets[drawable]
+            if (scope == LiquidGlassScope.NOTIFICATION && previous != null &&
+                (previous.proxy !== proxy || previous.config !== config || previous.manageConfig != manageConfig)
+            ) {
+                detachDrawable(drawable)
+            }
             if (manageConfig) {
-                val baseBlur = when (scope) {
-                    LiquidGlassScope.NOTIFICATION -> 20
-                    LiquidGlassScope.CONTROL_CENTER ->
-                        if (role == LiquidGlassSurfaceRole.PANEL) 20 else 16
-                    LiquidGlassScope.LOCKSCREEN -> 16
-                    LiquidGlassScope.LAUNCHER -> 16
-                    LiquidGlassScope.VOLUME -> LiquidGlassParams.blurRadius(role, style)
-                }
-                val targetBlur = (baseBlur * opticalParams.blurMultiplier).toInt().coerceIn(1, 80)
+                val targetBlur = opticalParams.blurRadius
                 // Preserve live platformMixConfig for Control Center & Notifications so:
                 // 1) MixColorTileDrawable / MixColorPluginDrawable do not skip super.draw()
                 // 2) Live active/inactive overlay colors can be sampled into uTint on every frame.
@@ -587,20 +573,22 @@ internal object NativeLiquidGlass {
         val h = bounds.height().toFloat()
         val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
         val radius = resolveRadius(target, host, drawable, w, h, density)
-        val sampledTintArgb = when {
-            targetConfig != null && target.scope != LiquidGlassScope.VOLUME ->
-                sampleNativeOverlayArgb(targetConfig)
-            target.scope == LiquidGlassScope.LOCKSCREEN -> when {
-                host.isActivated -> 0xF5FFFFFF.toInt()
-                host.isPressed -> 0xD9FFFFFF.toInt()
-                else -> 0x18FFFFFF
-            }
-            else -> 0
+        val bannerColor = if (target.scope == LiquidGlassScope.NOTIFICATION && targetProxy != null) {
+            bannerPalettes[targetProxy]?.let { palette ->
+                palette.liveColor(host).takeIf { it ushr 24 != 0 } ?: palette.color(host, targetProxy)
+            } ?: 0
+        } else 0
+        val sampledTintArgb = if (bannerColor ushr 24 != 0) bannerColor else when (target.scope) {
+            LiquidGlassScope.VOLUME -> 0
+            LiquidGlassScope.LAUNCHER, LiquidGlassScope.RECENTS ->
+                NativeLauncherGlass.overlayArgb(drawable).takeIf { it ushr 24 != 0 } ?: directTint(host, drawable)
+            else -> targetConfig?.let { sampleNativeOverlayArgb(it) }?.takeIf { it ushr 24 != 0 }
+                ?: directTint(host, drawable)
         }
         val rimColorArgb = if (
             target.scope != LiquidGlassScope.VOLUME &&
             target.scope != LiquidGlassScope.LOCKSCREEN &&
-            target.scope != LiquidGlassScope.LAUNCHER
+            target.scope != LiquidGlassScope.RECENTS && target.scope != LiquidGlassScope.LAUNCHER
         ) {
             NativeSystemUiGlass.resolveMediaRimColor(host)
         } else 0
@@ -612,8 +600,8 @@ internal object NativeLiquidGlass {
             val previousDrawing = drawing.get()
             drawing.set(true)
             try {
-                val usedScrim = target.scope != LiquidGlassScope.VOLUME &&
-                    target.scope != LiquidGlassScope.LAUNCHER &&
+                // Sample the same blurred backdrop for shade cards and tiles when available.
+                val usedScrim = target.scope.usesCapturedScrim &&
                     NativeSystemUiGlass.drawCapturedScrimBackdrop(rec, host, bounds, target.scope)
                 if (!usedScrim) {
                     if (bounds.left != 0 || bounds.top != 0) {
@@ -645,6 +633,9 @@ internal object NativeLiquidGlass {
                 opticalParams = target.opticalParams,
             )
             if (renderer.lastState != state) {
+                if (target.scope == LiquidGlassScope.NOTIFICATION && android.util.Log.isLoggable("GlassNotif", android.util.Log.DEBUG)) {
+                    android.util.Log.d("GlassNotif", "row=${System.identityHashCode(host)} config=${System.identityHashCode(targetConfig)} tint=${sampledTintArgb.toUInt().toString(16)} scale=${target.opacityScale} banner=${targetProxy?.let { bannerPalettes[it]?.lastProgress }}")
+                }
                 bindIos27Shader(
                     shader = shader,
                     w = w,
@@ -657,7 +648,7 @@ internal object NativeLiquidGlass {
                     sampledTintArgb = sampledTintArgb,
                     rimColorArgb = rimColorArgb,
                 )
-                node.setRenderEffect(renderer.glassEffect(shader, state))
+                node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
                 renderer.lastState = state
             }
             canvas.drawRenderNode(node)
@@ -701,7 +692,7 @@ internal object NativeLiquidGlass {
         shader.setFloatUniform("uDensity", density)
         shader.setFloatUniform("uRefractionPx", spec.refractionDp * density * p.refractionScale)
         shader.setFloatUniform("uBevelPx", spec.bevelDp * density * p.bevelScale)
-        shader.setFloatUniform("uSaturation", spec.saturation * (tier?.saturationScale ?: 1f) * p.saturationScale)
+        shader.setFloatUniform("uSaturation", p.effectiveSaturation)
         // AGSL multiplies the sampled RGB by this value. A gain of 1 preserves the wallpaper.
         shader.setFloatUniform("uBrightness", (spec.brightness * p.depthOrBrightness).coerceIn(0.6f, 1.5f))
         shader.setFloatUniform("uColorContrast", p.glowOrContrast.coerceIn(0f, 2f))
@@ -726,9 +717,8 @@ internal object NativeLiquidGlass {
                 blackVeilAlpha = black + base * (1f - black)
             }
             shader.setFloatUniform("uTint", tint[0], tint[1], tint[2], finalAlpha)
-            shader.setFloatUniform("uContrast", if (target.tintEnabled) p.adaptiveTintContrast(night) else 0f)
+            shader.setFloatUniform("uContrast", if (target.tintEnabled && !p.customTint) p.adaptiveTintContrast(night) else 0f)
         } else if (volumeTintOverride) {
-            // Volume bar tint is explicitly enabled: override global tintAlpha with volume tint.
             shader.setFloatUniform("uTint", spec.tintR, spec.tintG, spec.tintB, spec.tintAlpha.coerceIn(0f, 0.98f))
             shader.setFloatUniform("uContrast", spec.contrast)
         } else {
@@ -773,6 +763,7 @@ internal object NativeLiquidGlass {
     }
 
     fun detachDrawable(drawable: Drawable) {
+        savedDirectColors.remove(drawable)
         renderers.remove(drawable)?.node?.discardDisplayList()
         val removed = targets.remove(drawable) ?: return
         if (removed.manageConfig && removed.config != null) {
@@ -853,6 +844,7 @@ internal object NativeLiquidGlass {
         height: Float,
         density: Float,
     ): Float {
+        if (target.scope == LiquidGlassScope.RECENTS) return min(width, height) * 0.5f
         if (target.scope == LiquidGlassScope.LAUNCHER) {
             return LiquidGlassParams.launcherCornerRadius(width, height, density, target.fixedRadius, target.radiusDp)
         }
@@ -908,13 +900,206 @@ internal object NativeLiquidGlass {
         return null
     }
 
+    private val colorReaders = mutableMapOf<Class<*>, Method?>()
+    private val themeColor = ThreadLocal.withInitial { android.util.TypedValue() }
+
+    private val savedDirectColors = WeakHashMap<Drawable, Int>()
+
+    // BaseDrawable replaces multiBlendParam when the native shader is stripped.
+    internal fun rememberDirectColor(drawable: Drawable, source: Drawable = drawable) {
+        val color = drawableColor(source).takeIf { it ushr 24 != 0 } ?: postEffectColor(source)
+        if (color ushr 24 != 0) savedDirectColors[drawable] = color
+    }
+
+    internal fun postEffectColor(drawable: Any): Int {
+        val shader = runCatching { Reflect.call(drawable, "getDrawableShader") }.getOrNull()
+        val layers = shader?.let { Reflect.fieldOrNull(it, "multiBlendParam") } as? List<*>
+        val mixed = blendLayers(layers)
+        if (mixed ushr 24 != 0) return mixed
+        val param = runCatching { Reflect.call(drawable, "getDrawingParam") }.getOrNull()
+        val blend = param?.let { runCatching { Reflect.call(it, "getBlendParam") }.getOrNull() }
+        fun channel(key: String): Int = blend?.let {
+            runCatching { Reflect.call(it, key) as Int }.getOrNull()
+        } ?: 0
+        val bg = compositeOver(channel("getBlendColorB"), channel("getBlendColorA"))
+        val fg = compositeOver(channel("getFgBlendColorB"), channel("getFgBlendColorA"))
+        val result = compositeOver(fg, bg)
+        if (result ushr 24 != 0) return result
+        return runCatching { Reflect.call(drawable, "getPlaceHolderColor") as Int }.getOrDefault(0)
+    }
+
+    internal fun blendLayers(layers: List<*>?): Int {
+        var result = 0
+        if (layers != null) for (layer in layers) {
+            val color = layer?.let { Reflect.fieldOrNull(it, "color") } as? Int ?: continue
+            result = compositeOver(color, result)
+        }
+        return result
+    }
+
+    private fun directTint(host: View, drawable: Drawable?): Int {
+        if (drawable != null) savedDirectColors[drawable]?.let { return it }
+        host.backgroundTintList?.let {
+            val color = it.getColorForState(host.drawableState, it.defaultColor)
+            if (color ushr 24 != 0) return color
+        }
+        val color = drawableColor(drawable)
+        if (color ushr 24 != 0) return color
+        if (host.background !== drawable) {
+            val background = drawableColor(host.background)
+            if (background ushr 24 != 0) return background
+        }
+        // Theme colors give us RGB only. An opaque theme surface is not an active tile.
+        val value = themeColor.get()!!
+        val attr = if (host.isActivated) android.R.attr.colorAccent else android.R.attr.colorBackgroundFloating
+        val rgb = if (host.context.theme.resolveAttribute(attr, value, true) &&
+            value.type in android.util.TypedValue.TYPE_FIRST_COLOR_INT..android.util.TypedValue.TYPE_LAST_COLOR_INT
+        ) value.data else return 0
+        return (rgb and 0xffffff) or 0x01000000
+    }
+    internal fun drawableColor(drawable: Drawable?): Int {
+        val d = drawable?.current ?: return 0
+        if (d is android.graphics.drawable.ColorDrawable) return d.color
+        if (d is android.graphics.drawable.GradientDrawable) {
+            val colors = d.color ?: return 0
+            return colors.getColorForState(d.state, colors.defaultColor)
+        }
+        val type = d.javaClass
+        if (!colorReaders.containsKey(type)) {
+            colorReaders[type] = runCatching {
+                type.methods.filter { it.parameterCount == 0 && it.returnType == Int::class.javaPrimitiveType }
+                    .let { methods -> methods.firstOrNull { it.name == "getBlurColor" }
+                        ?: methods.firstOrNull { it.name == "getColor" } }
+            }.getOrNull()
+        }
+        val reader = colorReaders[type] ?: return 0
+        return runCatching { reader.invoke(d) as Int }.getOrDefault(0)
+    }
+
+    private val bannerPalettes = WeakHashMap<Any, BannerPalette>()
+
+    fun refreshBannerLabel(drawable: Drawable, host: View) {
+        val proxy = targets[drawable]?.proxy ?: return
+        val palette = bannerPalettes[proxy] ?: return
+        if (palette.labelChanged(host)) host.invalidate()
+    }
+
+    fun updateBannerProgress(proxy: Any, progress: Float) {
+        val palette = bannerPalettes[proxy] ?: return
+        if (!progress.isFinite()) return
+        val next = progress.coerceIn(0f, 1f)
+        if (palette.progress == next) return
+        palette.progress = next
+        (Reflect.call(proxy, "getView") as? View)?.postInvalidateOnAnimation()
+    }
+
+    fun trackBanner(proxy: Any, manager: Any?, active: Boolean) {
+        if (!active || manager == null) {
+            bannerPalettes.remove(proxy)
+            return
+        }
+        runCatching {
+            val config = Reflect.call(proxy, "getBlurConfig") ?: return
+            val index = Reflect.call(config, "getCardType") as Int
+            bannerPalettes.getOrPut(proxy) { BannerPalette(manager, index) }
+        }.onFailure { bannerPalettes.remove(proxy) }
+    }
+
+    // Ask the same ROM resolver that selects the row's material and foreground.
+    // Do not write the motion mix back into the replacement platform drawable.
+    internal class BannerPalette(manager: Any, index: Int) {
+        private val owner = WeakReference(manager)
+        var progress: Float? = null
+        var lastProgress: Float? = null
+            private set
+        private var sampledColor = 0
+        private var label: WeakReference<android.widget.TextView>? = null
+
+        private fun labelProgress(host: View): Float? {
+            val row = host.parent as? View ?: return null
+            val text = label?.get()?.takeIf { it.isShown && it.alpha > 0f } ?: findLabel(row)?.also {
+                label = WeakReference(it)
+            } ?: return null
+            return bannerProgressForText(text.currentTextColor)
+        }
+
+        fun labelChanged(host: View): Boolean =
+            progress == null && labelProgress(host)?.let { it != lastProgress } == true
+
+        fun liveColor(host: View): Int = runCatching {
+            val value = progress ?: labelProgress(host) ?: return 0
+            if (lastProgress != value) {
+                // The ROM's two blend layers aren't ordinary source-over colors.
+                // Use its transition with system surface endpoints for our single veil.
+                sampledColor = bannerSurface(
+                    host.context.getColor(android.R.color.system_neutral1_50),
+                    host.context.getColor(android.R.color.system_neutral1_900), value,
+                )
+                lastProgress = value
+            }
+            sampledColor
+        }.getOrDefault(0)
+
+        private fun findLabel(view: View): android.widget.TextView? {
+            if (view.visibility != View.VISIBLE || view.alpha <= 0f) return null
+            if (view is android.widget.TextView && view.text.isNotEmpty() && view.id != View.NO_ID) {
+                if (view.id == android.R.id.title || view.id == android.R.id.text1 ||
+                    runCatching { view.resources.getResourceEntryName(view.id) }.getOrNull() in
+                    setOf("text", "title", "notification_title", "notification_text")) return view
+            }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
+                findLabel(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        private val resolver = manager.javaClass.declaredMethods.filter {
+            it.name == "headsupCardMotionMixConfig" && it.parameterCount in 2..3
+        }.maxBy { it.parameterCount }.apply { isAccessible = true }
+        private val card = resolver.parameterTypes[0].enumConstants!![index]
+        private var lastMode: Any? = null
+        private var lastColor = 0
+
+        fun color(host: Any, proxy: Any): Int = runCatching {
+            val manager = owner.get() ?: return 0
+            val mode = Reflect.call(manager, "resolveBlurMode", card, host, null) ?: return 0
+            // New ROMs interpolate headsUpMixProgress even within one light/dark mode.
+            if (resolver.parameterCount == 2 && mode === lastMode && lastColor ushr 24 != 0) return lastColor
+            val mix = if (resolver.parameterCount == 3) resolver.invoke(manager, card, mode, proxy)
+                else resolver.invoke(manager, card, mode)
+            if (mix == null) return 0
+            val layers = Reflect.call(mix, "getMixColor") ?: return 0
+            lastColor = extractShaderParamArgb(layers)
+            lastMode = mode
+            lastColor
+        }.getOrDefault(0)
+    }
+
+    internal fun bannerSurface(light: Int, dark: Int, progress: Float): Int {
+        // ColorOS foreground progress goes from light text to dark text.
+        val t = progress.coerceIn(0f, 1f)
+        fun channel(shift: Int): Int {
+            val a = (dark ushr shift) and 255
+            val b = (light ushr shift) and 255
+            return (a + (b - a) * t + 0.5f).toInt() shl shift
+        }
+        return 0xff000000.toInt() or channel(16) or channel(8) or channel(0)
+    }
+
+    internal fun bannerProgressForText(color: Int): Float {
+        val luma = 0.2126f * ((color ushr 16) and 255) + 0.7152f * ((color ushr 8) and 255) +
+            0.0722f * (color and 255)
+        return if (luma >= 128f) 0f else 1f
+    }
+
     private fun sampleNativeOverlayArgb(config: Any): Int {
-        val mix = runCatching { Reflect.call(config, "getPlatformMixConfig") }.getOrNull()
+        val original = savedConfigs[config]?.original
+        val mix = if (savedConfigs[config]?.preservePlatformMix == false) original?.platformMix
+            else runCatching { Reflect.call(config, "getPlatformMixConfig") }.getOrNull()
         if (mix != null) {
             val sampled = extractMixArgb(mix)
             if ((sampled ushr 24) > 0) return sampled
         }
-        return savedConfigs[config]?.original?.color ?: 0
+        return original?.color ?: (runCatching { Reflect.call(config, "getBlurColor") as Int }.getOrDefault(0))
     }
 
     internal fun extractMixArgb(mix: Any): Int = runCatching {
@@ -949,6 +1134,16 @@ internal object NativeLiquidGlass {
         return ((outA * 255f).toInt().coerceIn(0, 255) shl 24) or mixCh(16) or mixCh(8) or mixCh(0)
     }
 
+    private fun nativeRgb(color: Int, fallback: FloatArray, alpha: Float): FloatArray {
+        if (color ushr 24 != 0) {
+            fallback[0] = ((color ushr 16) and 255) / 255f
+            fallback[1] = ((color ushr 8) and 255) / 255f
+            fallback[2] = (color and 255) / 255f
+        }
+        fallback[3] = alpha
+        return fallback
+    }
+
     internal fun systemUiGlassTint(
         sampledTintArgb: Int,
         scope: LiquidGlassScope,
@@ -959,34 +1154,22 @@ internal object NativeLiquidGlass {
         style: LiquidGlassStyle = LiquidGlassStyle.IOS27,
         opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
     ): FloatArray {
-        // Because the glass directly refracts the already-blurred & tinted ScrimView backdrop,
-        // keep inactive tiles and panels lightly tinted, while smoothly boosting bright white
+        // Keep inactive tiles lightly tinted while boosting bright white
         // active Control Center buttons so ON vs OFF state reads clearly.
         val scale = opacityScale.coerceIn(0f, 2f)
         var a = 0f
-        var outR = 0f
-        var outG = 0f
-        var outB = 0f
-        if (sampledTintArgb != 0) {
+        if (sampledTintArgb ushr 24 != 0) {
             val rawAlpha = ((sampledTintArgb ushr 24) and 0xFF) / 255f
             val r = ((sampledTintArgb ushr 16) and 0xFF) / 255f
             val g = ((sampledTintArgb ushr 8) and 0xFF) / 255f
             val b = (sampledTintArgb and 0xFF) / 255f
-            val baseAlpha = (rawAlpha * 0.34f * scale).coerceIn(0f, 0.24f)
-            outR = r
-            outG = g
-            outB = b
+            val baseAlpha = (rawAlpha * 0.18f * scale).coerceIn(0f, 0.12f)
             if (scope == LiquidGlassScope.LOCKSCREEN) {
                 val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 val brightFactor = ((luma - 0.70f) / 0.20f).coerceIn(0f, 1f)
                 val stateFactor = ((rawAlpha - 0.50f) / 0.45f).coerceIn(0f, 1f)
                 val stateStrength = brightFactor * stateFactor
                 a = baseAlpha + (0.95f - baseAlpha) * stateStrength
-                if (stateStrength > 0.001f) {
-                    outR = r + (0.98f - r) * stateStrength
-                    outG = g + (0.98f - g) * stateStrength
-                    outB = b + (0.99f - b) * stateStrength
-                }
             } else if (scope == LiquidGlassScope.CONTROL_CENTER &&
                 (role == LiquidGlassSurfaceRole.BUTTON ||
                     role == LiquidGlassSurfaceRole.SLIDER_TRACK ||
@@ -995,24 +1178,17 @@ internal object NativeLiquidGlass {
                 val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 // ColorOS QS active tiles use #73E6E6E6 / #7DE6E6E6 over #40CCCCCC (luma ~0.88,
                 // combined alpha ~0.59-0.62) with additive/screen blend, whereas inactive tiles stay
-                // at luma <= 0.48. Turn active buttons solid crisp white like iOS Control Center.
+                // at luma <= 0.48. Only boost opacity in automatic mode.
                 val brightFactor = ((luma - 0.62f) / 0.24f).coerceIn(0f, 1f)
                 val alphaFactor = ((rawAlpha - 0.25f) / 0.25f).coerceIn(0f, 1f)
                 val activeStrength = brightFactor * alphaFactor
                 val activeAlpha = 0.96f
                 a = baseAlpha + (activeAlpha - baseAlpha) * activeStrength
-                if (activeStrength > 0.001f) {
-                    outR = r + (0.98f - r) * activeStrength
-                    outG = g + (0.98f - g) * activeStrength
-                    outB = b + (0.99f - b) * activeStrength
-                }
             } else {
                 a = baseAlpha
             }
         }
-        // Optional translucent white glass body veil matching the in-app Liquid Glass thickness.
-        // For iOS 27, apply the pixel-calibrated 3-stop Clear / Balanced / Tinted overlay curve.
-        if (whiteVeilEnabled && a < 0.75f) {
+        if (whiteVeilEnabled && (opticalParams.customTint || a < 0.75f)) {
             val veilR: Float
             val veilG: Float
             val veilB: Float
@@ -1038,9 +1214,9 @@ internal object NativeLiquidGlass {
                     LiquidGlassSurfaceRole.SLIDER_PROGRESS -> if (night) 0.16f else 0.30f
                     LiquidGlassSurfaceRole.PANEL -> if (night) 0.13f else 0.25f
                 }
-                veilR = 0.99f
-                veilG = 0.992f
-                veilB = 1.0f
+                veilR = if (night) 0.13f else 0.985f
+                veilG = veilR
+                veilB = veilR
                 veilA = (baseVeil * kotlin.math.sqrt(t.toDouble()).toFloat() * 1.45f).coerceIn(0f, 0.48f)
             } else {
                 veilR = 0f
@@ -1048,22 +1224,11 @@ internal object NativeLiquidGlass {
                 veilB = 0f
                 veilA = 0f
             }
-            // Manual opacity replaces the inactive surface tint, including the sampled base.
-            // Keep the bright active state above and respect the veil switch.
             val alpha = opticalParams.resolvedTintAlpha(veilA)
-            if (opticalParams.customTint) return floatArrayOf(veilR, veilG, veilB, alpha)
-            if (alpha > 0.001f) {
-                val combinedA = alpha + a * (1f - alpha)
-                if (combinedA > 0.001f) {
-                    outR = (veilR * alpha + outR * a * (1f - alpha)) / combinedA
-                    outG = (veilG * alpha + outG * a * (1f - alpha)) / combinedA
-                    outB = (veilB * alpha + outB * a * (1f - alpha)) / combinedA
-                    a = combinedA
-                }
-            }
+            val opacity = if (opticalParams.customTint) alpha else alpha + a * (1f - alpha)
+            return nativeRgb(sampledTintArgb, floatArrayOf(veilR, veilG, veilB, opacity), opacity)
         }
-        if (a <= 0.001f) return floatArrayOf(0f, 0f, 0f, 0f)
-        return floatArrayOf(outR, outG, outB, a)
+        return nativeRgb(sampledTintArgb, FloatArray(4), a)
     }
 
     private fun applyLiquidConfig(saved: SavedConfig): Boolean {
@@ -1095,6 +1260,8 @@ internal object NativeLiquidGlass {
                 Reflect.call(saved.config, "setInnerShadowParams", saved.innerShadow)
             }
             val effectiveMix = if (saved.preservePlatformMix) liveMix else saved.original.platformMix
+            // A recycled proxy now points at another config. Only restore the old data.
+            if (saved.preservePlatformMix && Reflect.call(saved.proxy, "getBlurConfig") !== saved.config) return@runCatching
             val clearMix = clearMixConfig(saved.proxy.javaClass.classLoader)
             // clearPlatformShader() directly wiped BlurDrawable.shaderBlendParams and set
             // enableBlurShader=false while keeping config.platformMixConfig unchanged when

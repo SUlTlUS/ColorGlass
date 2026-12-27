@@ -528,10 +528,11 @@ internal data class InAppGlassOpticalState(
     val params: GlassOpticalParams = GlassOpticalParams.DEFAULT,
     val tintLevel: Float = PanelSettings.DEFAULT_TINT_OPACITY,
     val whiteVeil: Boolean = true,
+    val density: Float = 1f,
 ) {
     fun buttonStyle(base: LiquidButtonStyle = LiquidButtonStyle.Default): LiquidButtonStyle {
         return base.copy(
-            blurRadius = params.resolveBlur(style, tintLevel).previewBlurDp.dp,
+            blurRadius = (params.resolveBlur(style, tintLevel).blurRadius / density).dp,
             lensRadiusX = (base.lensRadiusX.value * params.bevelScale).coerceIn(2f, 32f).dp,
             lensRadiusY = (base.lensRadiusY.value * params.refractionScale).coerceIn(0f, 48f).dp,
         )
@@ -542,7 +543,7 @@ internal data class InAppGlassOpticalState(
         // LiquidGlass 3.0.0's fusion shader reads X as refraction and Y as bevel.
         // Preserve the previous 19.2 dp shift and 12 dp effective bevel at default settings.
         return LiquidButtonStyle.Default.copy(
-            blurRadius = params.resolveBlur(style, tintLevel).previewBlurDp.dp,
+            blurRadius = (params.resolveBlur(style, tintLevel).blurRadius / density).dp,
             lensRadiusX = (19.2f * params.refractionScale).dp,
             lensRadiusY = (12f * params.bevelScale / GlassOpticalParams.DEFAULT.bevelScale).dp,
         )
@@ -554,11 +555,12 @@ internal data class InAppGlassOpticalState(
         } else {
             null
         }
-        val defaultMenuAlpha = if (dark) 0.63f else 0.54f
+        val defaultMenuAlpha = if (dark) 0.63f else 0.55f
         val targetAlpha = params.resolvedTintAlpha(tier?.veilAlpha ?: defaultMenuAlpha * (2f * tintLevel))
         val tintMult = (targetAlpha / defaultMenuAlpha).coerceIn(0f, 1.8f)
         return GlassMenuOpticalParams(
-            blurScale = params.resolveBlur(style, tintLevel).blurMultiplier,
+            blurRadiusPx = params.resolveBlur(style, tintLevel).blurRadius.toFloat(),
+            tintLuma = tier?.veilR,
             tintAlphaScale = tintMult,
             refractionScale = params.refractionScale.coerceIn(0f, 2f),
             bevelScale = params.bevelScale.coerceIn(0.3f, 3f),
@@ -568,8 +570,6 @@ internal data class InAppGlassOpticalState(
     fun tabBarSurfaceColor(dark: Boolean): Color {
         val surface = surfaceColor(dark)
         if (style != LiquidGlassStyle.IOS27 || !whiteVeil || dark) return surface
-        // The preview's gray veil is calibrated for a beige card. Keep the light bar
-        // neutral on the grouped page, while dark mode preserves the calibrated gray veil.
         return Color.White.copy(alpha = surface.alpha)
     }
 
@@ -582,7 +582,7 @@ internal data class InAppGlassOpticalState(
         } else {
             val baseAlpha = if (dark) 0.14f else 0.22f
             val alpha = params.resolvedTintAlpha(baseAlpha * (2f * tintLevel))
-            if (dark) Color(0.24f, 0.26f, 0.30f, alpha) else Color(1f, 1f, 1f, alpha)
+            if (dark) Color(0.13f, 0.13f, 0.13f, alpha) else Color(1f, 1f, 1f, alpha)
         }
     }
 }
@@ -601,9 +601,11 @@ internal fun SettingsPageTheme(dark: Boolean, content: @Composable () -> Unit) {
     }
     val appearance = LocalSettingsAppearance.current
     val activeStyle = LiquidGlassStyle.IOS27
-    val opticalState = remember(settingsRevision, activeStyle) {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val opticalState = remember(settingsRevision, activeStyle, density) {
         val s = AppAppearance.glassSettings(context)
         InAppGlassOpticalState(
+            density = density,
             style = activeStyle,
             params = s.effectiveOpticalParams(activeStyle),
             tintLevel = s.shadeOverlayOpacity,
@@ -616,7 +618,10 @@ internal fun SettingsPageTheme(dark: Boolean, content: @Composable () -> Unit) {
         Ios27PageTheme(darkTheme = dark, surface = Ios27PageSurface.Grouped) {
             val colors = LocalIos27PageColors.current
             val standard = appearance.material.toGlassStandard()
-            CompositionLocalProvider(LocalGlassOpticalState provides opticalState) {
+            CompositionLocalProvider(
+                LocalGlassOpticalState provides opticalState,
+                dev.liquidglass.backdrop.LocalBackdropSaturation provides opticalState.params.effectiveSaturation,
+            ) {
                 GlassTheme(
                     standard = standard,
                     darkTheme = dark,

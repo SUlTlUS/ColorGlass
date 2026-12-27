@@ -407,7 +407,9 @@ internal object NativePanelLayout {
                     ModuleDebugLog.w("GlassSoundbar", "Panel stroke setup failed; applying tone independently", it)
                 }
                 runCatching {
-                    if (!NativeVolumeSurface.bindPanel(proxy, liquidGlass, glassStyle, amount, tintEnabled, panelOpacityScale) && !liquidGlass && tintEnabled) {
+                    val blurRadius = panelSettings[root]?.forFeature(LiquidGlassFeature.VOLUME_PANEL)
+                        ?.effectiveOpticalParams()?.blurRadius ?: GlassOpticalParams.DEFAULT.blurRadius
+                    if (!NativeVolumeSurface.bindPanel(proxy, liquidGlass, blurRadius, amount, tintEnabled, panelOpacityScale) && !liquidGlass && tintEnabled) {
                         NativePanelTone.apply(config, NativeSurfacePreset.panelAdjustment(amount), panelOpacityScale)
                     }
                 }.onFailure {

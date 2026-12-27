@@ -5,7 +5,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 internal enum class LiquidGlassSurfaceRole {
     PANEL,
@@ -15,7 +14,6 @@ internal enum class LiquidGlassSurfaceRole {
 }
 
 internal data class Ios27GlassSpec(
-    val blurRadius: Int,
     val tintR: Float,
     val tintG: Float,
     val tintB: Float,
@@ -23,7 +21,6 @@ internal data class Ios27GlassSpec(
     val contrast: Float,
     val refractionDp: Float,
     val bevelDp: Float,
-    val saturation: Float,
     val brightness: Float,
     val rim: Float,
     val rimWidthDp: Float,
@@ -45,7 +42,6 @@ internal data class Ios27TintTierProfile(
     val veilG: Float,
     val veilB: Float,
     val veilAlpha: Float,
-    val saturationScale: Float,
     val blackVeilAlpha: Float? = null,
 ) {
     // Match the shader's broad backdrop response. A dark glyph on paper should
@@ -145,7 +141,7 @@ internal data class SavedGlassPreset(
 
 /** Older presets store relative multipliers. Explicit overrides store the final slider values. */
 internal data class GlassOpticalParams(
-    val blurScale: Float = 1f,
+    val blurRadius: Int = 20,
     val refractionScale: Float = 1f,
     val bevelScale: Float = 1.6f,
     val dispersionScale: Float = 0f,
@@ -159,10 +155,10 @@ internal data class GlassOpticalParams(
     val customTint: Boolean = false,
 ) {
     val overridesOuterTintSlider: Boolean get() = customBlur || customTint
-    val blurMultiplier: Float get() = blurScale.coerceIn(0f, 2.5f)
-    val previewBlurDp: Float get() = LiquidGlassParams.previewBlurDp(blurMultiplier)
+    fun resetBlur() = copy(blurRadius = DEFAULT.blurRadius, customBlur = false)
+    // Presets store the slider fraction. Every glass renderer shares the same 100% baseline.
+    val effectiveSaturation: Float get() = 1.45f * saturationScale
 
-    fun resetBlur() = copy(blurScale = DEFAULT.blurScale, customBlur = false)
     fun linkedTint() = copy(tintAlphaScale = 1f, customTint = false)
 
     // The shader otherwise adds extra opacity on high-contrast backgrounds.
@@ -170,25 +166,15 @@ internal data class GlassOpticalParams(
         if (customTint) 0f else (if (night) 0.06f else 0.12f) * glowOrContrast
 
     fun resolveBlur(style: LiquidGlassStyle = LiquidGlassStyle.IOS27, level: Float): GlassOpticalParams {
-        if (customBlur) return this
-        val linked = LiquidGlassParams.ios27BlurScale(level)
-        return if (linked == blurScale) this else copy(blurScale = linked)
-    }
-
-    // Approximate the existing platform blur with the baseline preview radius.
-    // Successive Gaussian blurs add in variance, not radius.
-    fun extraButtonBlurDp(): Float {
-        if (customBlur) return 0f
-        val target = previewBlurDp
-        val base = LiquidGlassParams.previewBlurDp(LiquidGlassParams.IOS27_BASE_BLUR)
-        return sqrt((target * target - base * base).coerceAtLeast(0f))
+        val radius = if (customBlur) blurRadius.coerceIn(1, 80) else LiquidGlassParams.linkedBlurRadius(level)
+        return if (radius == blurRadius) this else copy(blurRadius = radius)
     }
 
     fun resolvedTintAlpha(baseAlpha: Float): Float =
         (if (customTint) tintAlphaScale else baseAlpha * tintAlphaScale).coerceIn(0f, 0.95f)
 
     fun clamped(): GlassOpticalParams = copy(
-        blurScale = blurScale.coerceIn(0f, 2.5f),
+        blurRadius = blurRadius.coerceIn(1, 80),
         refractionScale = refractionScale.coerceIn(0f, 2f),
         bevelScale = bevelScale.coerceIn(0.3f, 3f),
         dispersionScale = dispersionScale.coerceIn(0f, 1.5f),
@@ -201,7 +187,7 @@ internal data class GlassOpticalParams(
     )
 
     fun encode(): String = listOf(
-        "blur=$blurScale",
+        "blurRadius=$blurRadius",
         "refract=$refractionScale",
         "bevel=$bevelScale",
         "disp=$dispersionScale",
@@ -220,7 +206,7 @@ internal data class GlassOpticalParams(
 
         fun decode(raw: String?): GlassOpticalParams {
             if (raw.isNullOrBlank()) return DEFAULT
-            var blur = 1f
+            var blur = DEFAULT.blurRadius
             var refract = 1f
             var bevel = 1f
             var disp = 1f
@@ -239,7 +225,9 @@ internal data class GlassOpticalParams(
                 val v = token.substring(eq + 1).trim().toFloatOrNull() ?: return@forEach
                 if (!v.isFinite()) return@forEach
                 when (k) {
-                    "blur" -> blur = v
+                    // Legacy presets used a multiplier. Migrate against the notification baseline.
+                    "blur" -> blur = (20f * v.coerceIn(0f, 2.5f)).roundToInt()
+                    "blurRadius" -> blur = v.roundToInt()
                     "refract" -> refract = v
                     "bevel" -> bevel = v
                     "disp" -> disp = v
@@ -262,7 +250,6 @@ internal data class GlassOpticalParams(
 
 /** Pure parameters and iOS 26 / iOS 27 optical profiles for SystemUI Liquid Glass surfaces. */
 internal object LiquidGlassParams {
-    const val BLUR_RADIUS = 38
     const val UNIFIED_SYSTEM_UI_RADIUS_DP = 28f
 
     // Circular fit to the folder outline in the 3.5x reference (~82 px).
@@ -349,20 +336,10 @@ internal object LiquidGlassParams {
             else -> clamped
         }
     }
-
-    const val IOS27_BASE_BLUR = 0.20f
-
-    // Interpolate in the inner slider's percentage units, before conversion to dp.
-    fun ios27BlurScale(level: Float): Float {
+    fun linkedBlurRadius(level: Float): Int {
         val start = 0.70f
         val t = ((level - start) / (IOS27_RIGHT_EDGE_DOT - start)).coerceIn(0f, 1f)
-        return lerp(IOS27_BASE_BLUR, 1f, t * t * (3f - 2f * t))
-    }
-
-    fun previewBlurDp(multiplier: Float): Float = when {
-        multiplier <= 0.55f -> 1.5f * multiplier / 0.55f
-        multiplier <= 1f -> lerp(1.5f, 4.5f, (multiplier - 0.55f) / 0.45f)
-        else -> lerp(4.5f, 11f, (multiplier - 1f) / 0.75f)
+        return lerp(4f, 20f, t * t * (3f - 2f * t)).roundToInt()
     }
 
     fun ios27TintProfile(
@@ -378,35 +355,31 @@ internal object LiquidGlassParams {
         }
         val isPanel = role == LiquidGlassSurfaceRole.PANEL
         val lightButton = !night && role == LiquidGlassSurfaceRole.BUTTON
+        // Keep the glass neutral so the backdrop supplies its hue. Light controls need
+        // additional contrast on dark wallpaper to keep dark labels legible.
         val veilAlpha = when {
-            // The same letter loses about 3/4 of its contrast from Clear to Balanced.
-            // These stops model fine detail over light paper, not the black-field levels.
-            lightButton -> triLerp(0.36f, 0.84f, 0.90f)
-            night && isPanel -> triLerp(0.06f, 0.20f, 0.48f)
-            night -> triLerp(0.10f, 0.28f, 0.56f)
-            isPanel -> triLerp(0.12f, 0.36f, 0.68f)
-            else -> triLerp(0.16f, 0.44f, 0.74f)
+            lightButton -> triLerp(0.14f, 0.32f, 0.58f)
+            night && isPanel -> triLerp(0.04f, 0.14f, 0.38f)
+            night -> triLerp(0.07f, 0.19f, 0.44f)
+            isPanel -> triLerp(0.06f, 0.20f, 0.48f)
+            else -> triLerp(0.09f, 0.26f, 0.52f)
         }
-        val veilLuma = when {
-            night -> triLerp(0.26f, 0.22f, 0.16f)
-            // Quantize the paper 211 -> 227 tint before solving for black alpha.
-            // Otherwise Compose's separate 8-bit rounding can reverse a drag step.
-            lightButton -> (211f + 16f / veilAlpha).roundToInt().coerceAtMost(255) / 255f
-            else -> triLerp(0.985f, 0.955f, 0.865f)
+        // Changing RGB and alpha together can reverse a drag step after 8-bit rounding.
+        val neutral = when {
+            lightButton -> 1f
+            night -> triLerp(0.18f, 0.13f, 0.09f)
+            else -> triLerp(1f, 0.985f, 0.96f)
         }
-        val veilB = if (lightButton) veilLuma else (veilLuma + if (night) 0.015f else 0.004f).coerceIn(0f, 1f)
         return Ios27TintTierProfile(
-            veilR = veilLuma,
-            veilG = veilLuma,
-            veilB = veilB,
+            veilR = neutral,
+            veilG = neutral,
+            veilB = neutral,
             veilAlpha = veilAlpha,
-            saturationScale = triLerp(1.08f, 1.00f, 0.86f),
-            // Median of the unobstructed search field, with the same black backing at all stops.
-            blackVeilAlpha = if (lightButton) triLerp(94f, 122f, 164f) / (255f * veilLuma) else null,
+            blackVeilAlpha = if (lightButton) triLerp(0.38f, 0.48f, 0.63f) else null,
         )
     }
 
-    /** Exact upstream GlassStyle presets (alert / regular / pill) mapped to each SystemUI role. */
+    /** iOS 27 lens geometry with neutral glass tints for SystemUI. */
     fun ios27Spec(
         role: LiquidGlassSurfaceRole,
         night: Boolean,
@@ -417,22 +390,20 @@ internal object LiquidGlassParams {
         val base = when (role) {
             LiquidGlassSurfaceRole.PANEL -> if (night) {
                 Ios27GlassSpec(
-                    blurRadius = 28,
-                    tintR = 0.09f, tintG = 0.10f, tintB = 0.12f, tintAlpha = 0.28f,
+                    tintR = 0.13f, tintG = 0.13f, tintB = 0.13f, tintAlpha = 0.18f,
                     contrast = -0.18f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 1.45f, brightness = 1.0f,
+                    brightness = 1.0f,
                     rim = 0f, rimWidthDp = 1.3f, rimTail = 0f, rimFocus = 0f, rimAdded = 0f,
                     menuRimSide = 0.75f, menuRimCorner = 0.10f, menuRimFlat = 0.03f, menuRimShine = 0.22f,
                     hairline = 0f, hairlineSide = 0f,
                 )
             } else {
                 Ios27GlassSpec(
-                    blurRadius = 28,
-                    tintR = 0.99f, tintG = 0.99f, tintB = 1.0f, tintAlpha = 0.22f,
+                    tintR = 0.985f, tintG = 0.985f, tintB = 0.985f, tintAlpha = 0.18f,
                     contrast = 0.14f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 1.45f, brightness = 1.03f,
+                    brightness = 1.03f,
                     rim = 0f, rimWidthDp = 1.3f, rimTail = 0f, rimFocus = 0f, rimAdded = 0f,
                     menuRimSide = 0.35f, menuRimCorner = 0.22f, menuRimFlat = 0.12f, menuRimShine = 0.16f,
                     hairline = 0f, hairlineSide = 0f,
@@ -440,22 +411,20 @@ internal object LiquidGlassParams {
             }
             LiquidGlassSurfaceRole.BUTTON -> if (night) {
                 Ios27GlassSpec(
-                    blurRadius = 10,
-                    tintR = 0.271f, tintG = 0.271f, tintB = 0.294f, tintAlpha = 0.62f,
+                    tintR = 0.13f, tintG = 0.13f, tintB = 0.13f, tintAlpha = 0.26f,
                     contrast = -0.4f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 2.84f, brightness = 1.0f,
+                    brightness = 1.0f,
                     rim = 0.28f, rimWidthDp = 1.2f, rimTail = 0.17f, rimFocus = 1.0f, rimAdded = 0.38f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0f, hairlineSide = 0.75f,
                 )
             } else {
                 Ios27GlassSpec(
-                    blurRadius = 10,
-                    tintR = 0.992f, tintG = 0.992f, tintB = 0.992f, tintAlpha = 0.54f,
+                    tintR = 0.985f, tintG = 0.985f, tintB = 0.985f, tintAlpha = 0.30f,
                     contrast = 0.4f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 2.08f, brightness = 1.0f,
+                    brightness = 1.0f,
                     rim = 0.28f, rimWidthDp = 1.2f, rimTail = 0.17f, rimFocus = 1.0f, rimAdded = 0.38f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0.25f, hairlineSide = 0.75f,
@@ -463,22 +432,20 @@ internal object LiquidGlassParams {
             }
             LiquidGlassSurfaceRole.SLIDER_TRACK -> if (night) {
                 Ios27GlassSpec(
-                    blurRadius = 38,
-                    tintR = 0.271f, tintG = 0.271f, tintB = 0.294f, tintAlpha = 0.48f,
+                    tintR = 0.13f, tintG = 0.13f, tintB = 0.13f, tintAlpha = 0.24f,
                     contrast = -0.4f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 1.925f, brightness = 1.0f,
+                    brightness = 1.0f,
                     rim = 0.35f, rimWidthDp = 1.3f, rimTail = 0f, rimFocus = 0f, rimAdded = 0f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0f, hairlineSide = 0.55f,
                 )
             } else {
                 Ios27GlassSpec(
-                    blurRadius = 38,
-                    tintR = 0.957f, tintG = 0.957f, tintB = 0.957f, tintAlpha = 0.576f,
+                    tintR = 0.985f, tintG = 0.985f, tintB = 0.985f, tintAlpha = 0.28f,
                     contrast = 0.4f,
                     refractionDp = 60f, bevelDp = 20f,
-                    saturation = 2.1f, brightness = 1.0f,
+                    brightness = 1.0f,
                     rim = 0.60f, rimWidthDp = 1.3f, rimTail = 0f, rimFocus = 0f, rimAdded = 0f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0.35f, hairlineSide = 0.55f,
@@ -486,22 +453,20 @@ internal object LiquidGlassParams {
             }
             LiquidGlassSurfaceRole.SLIDER_PROGRESS -> if (night) {
                 Ios27GlassSpec(
-                    blurRadius = 18,
-                    tintR = 0.969f, tintG = 0.976f, tintB = 1.0f, tintAlpha = 0.84f,
+                    tintR = 0.98f, tintG = 0.98f, tintB = 0.98f, tintAlpha = 0.84f,
                     contrast = 0f,
                     refractionDp = 24f, bevelDp = 10f,
-                    saturation = 1.15f, brightness = 1.05f,
+                    brightness = 1.05f,
                     rim = 0.26f, rimWidthDp = 1.2f, rimTail = 0.10f, rimFocus = 0.5f, rimAdded = 0.30f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0.12f, hairlineSide = 0.20f,
                 )
             } else {
                 Ios27GlassSpec(
-                    blurRadius = 18,
                     tintR = 1.0f, tintG = 1.0f, tintB = 1.0f, tintAlpha = 0.86f,
                     contrast = 0f,
                     refractionDp = 24f, bevelDp = 10f,
-                    saturation = 1.15f, brightness = 1.05f,
+                    brightness = 1.05f,
                     rim = 0.26f, rimWidthDp = 1.2f, rimTail = 0.10f, rimFocus = 0.5f, rimAdded = 0.30f,
                     menuRimSide = 0f, menuRimCorner = 0f, menuRimFlat = 0f, menuRimShine = 0f,
                     hairline = 0.12f, hairlineSide = 0.20f,
@@ -520,9 +485,9 @@ internal object LiquidGlassParams {
             if (t > 0f) {
                 if (night) {
                     base.copy(
-                        tintR = lerp(base.tintR, 0.92f, t),
+                        tintR = lerp(base.tintR, 0.94f, t),
                         tintG = lerp(base.tintG, 0.94f, t),
-                        tintB = lerp(base.tintB, 0.98f, t),
+                        tintB = lerp(base.tintB, 0.94f, t),
                         tintAlpha = (base.tintAlpha + 0.18f * t).coerceIn(0f, 0.85f),
                         contrast = base.contrast * (1f - t),
                     )
@@ -540,14 +505,14 @@ internal object LiquidGlassParams {
                     base.copy(
                         tintR = lerp(base.tintR, 0.02f, k),
                         tintG = lerp(base.tintG, 0.02f, k),
-                        tintB = lerp(base.tintB, 0.03f, k),
+                        tintB = lerp(base.tintB, 0.02f, k),
                         tintAlpha = (base.tintAlpha + 0.28f * k).coerceIn(0f, 0.85f),
                     )
                 } else {
                     base.copy(
                         tintR = lerp(base.tintR, 0.08f, k),
-                        tintG = lerp(base.tintG, 0.09f, k),
-                        tintB = lerp(base.tintB, 0.12f, k),
+                        tintG = lerp(base.tintG, 0.08f, k),
+                        tintB = lerp(base.tintB, 0.08f, k),
                         tintAlpha = (base.tintAlpha + 0.26f * k).coerceIn(0f, 0.85f),
                         contrast = base.contrast * (1f - k),
                     )
@@ -560,7 +525,7 @@ internal object LiquidGlassParams {
                 base.copy(
                     tintR = lerp(base.tintR, 0.98f, delta * 0.85f),
                     tintG = lerp(base.tintG, 0.98f, delta * 0.85f),
-                    tintB = lerp(base.tintB, 1.0f, delta * 0.85f),
+                    tintB = lerp(base.tintB, 0.98f, delta * 0.85f),
                     tintAlpha = (base.tintAlpha + 0.14f * delta).coerceIn(0f, 0.95f),
                     contrast = if (base.contrast < 0f) base.contrast * (1f - delta) else base.contrast,
                 )
@@ -569,7 +534,7 @@ internal object LiquidGlassParams {
                 base.copy(
                     tintR = lerp(base.tintR, 0.05f, k * 0.85f),
                     tintG = lerp(base.tintG, 0.05f, k * 0.85f),
-                    tintB = lerp(base.tintB, 0.07f, k * 0.85f),
+                    tintB = lerp(base.tintB, 0.05f, k * 0.85f),
                     tintAlpha = (base.tintAlpha + 0.18f * k).coerceIn(0f, 0.95f),
                     contrast = if (base.contrast > 0f) base.contrast * (1f - k) else base.contrast,
                 )
@@ -603,9 +568,6 @@ internal object LiquidGlassParams {
         val roleScale = chromaticAberration(role, 1f)
         return (amount * roleScale).coerceIn(0f, 1.5f)
     }
-
-    fun blurRadius(role: LiquidGlassSurfaceRole, style: LiquidGlassStyle = LiquidGlassStyle.IOS27): Int =
-        ios27Spec(role, night = false).blurRadius
 
     /** Eight angular rim stops from top (0) to right side (PI/2), matching GlassRenderer.menuRimTurns. */
     fun menuRimTurns(width: Float, height: Float, radius: Float): FloatArray {
@@ -821,10 +783,9 @@ internal const val LiquidGlassIos27Shader = """
         }
 
         float gray = dot(color, luma);
-        float effSat = mix(1.0, uSaturation, uAmount);
         float effBright = mix(1.0, uBrightness, uAmount);
         float effContrast = mix(1.0, uColorContrast, uAmount);
-        color = mix(float3(gray), color, effSat) * effBright;
+        color = mix(float3(gray), color, uSaturation) * effBright;
         color = clamp((color - 0.5) * effContrast + 0.5, 0.0, 1.0);
         float cover = clamp(veil * uAmount, 0.0, 1.0);
         float3 rgb = mix(color, uTint.rgb, cover);

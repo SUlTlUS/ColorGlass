@@ -47,6 +47,7 @@ internal object NativeLauncherGlass {
         private var pending = false
         private var retries = 0
         var lastSettings: PanelSettings? = null
+        var lastFeature: LiquidGlassFeature? = null
         var lastRole: LiquidGlassSurfaceRole? = null
         var lastRadius: Float? = null
         var lastSmallFolder: Boolean = false
@@ -234,8 +235,29 @@ internal object NativeLauncherGlass {
         return runCatching { Reflect.call(drawable, getter) as? Float }.getOrNull() ?: 1f
     }
 
-    // Wallpaper fields live several superclasses up. Resolve each name once, including
-    // absent names, so repeated draws don't throw inside the ROM's position lock.
+    internal fun overlayArgb(drawable: Drawable): Int {
+        // DirtyValue.get() consumes the dirty flag. Leave updates for the launcher.
+        fun overrideColor(name: String): Int {
+            val stored = field(drawable, name) ?: return 0
+            return (stored as? Int) ?: (field(stored, "value") as? Int) ?: 0
+        }
+        val mix = overrideColor("mOverrideMixColor")
+        if (mix ushr 24 != 0) return mix
+        val blend = overrideColor("mOverrideBlendColor")
+        if (blend ushr 24 != 0) return blend
+        val base = field(drawable, "mDefaultDrawable") as? Drawable
+        val color = NativeLiquidGlass.drawableColor(base)
+        if (color ushr 24 != 0) return color
+        val inner = field(drawable, "mBlurDrawable") ?: return 0
+        val readable = readableBlend.getOrPut(inner.javaClass) {
+            inner.javaClass.methods.any { it.name == "getDrawingParam" }
+        }
+        return if (readable) NativeLiquidGlass.postEffectColor(inner) else 0
+    }
+
+    private val readableBlend = mutableMapOf<Class<*>, Boolean>()
+
+    // Cache missing fields too, so draws don't throw inside the ROM's position lock.
     private fun field(target: Any, name: String): Any? {
         val cache = fields.getOrPut(target.javaClass) { HashMap() }
         if (!cache.containsKey(name)) {
@@ -315,7 +337,6 @@ internal object NativeLauncherGlass {
             blurDrawable = blurDrawable,
             entry = entry,
             settings = settings,
-            density = host.resources.displayMetrics.density.coerceAtLeast(1f),
             feature = feature,
         )
 
@@ -333,6 +354,9 @@ internal object NativeLauncherGlass {
         return NativeLiquidGlass.draw(drawable, canvas) { targetCanvas ->
             targetCanvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
             entry.drawWallpaper(targetCanvas, host, bounds, source, (drawable.alpha * blurAlpha).toInt().coerceIn(0, 255))
+            if (feature == LiquidGlassFeature.RECENTS) {
+                RecentsBackdrop.drawLayerOverlay(host, targetCanvas)
+            }
         }
     }
 
@@ -377,7 +401,6 @@ internal object NativeLauncherGlass {
             drawable = drawable,
             entry = entry,
             settings = settings,
-            density = host.resources.displayMetrics.density.coerceAtLeast(1f),
             feature = feature,
         )
         return NativeLiquidGlass.draw(drawable, canvas) { targetCanvas ->
@@ -437,8 +460,11 @@ internal object NativeLauncherGlass {
         val entry = entries.getValue(drawable)
         val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
         val shortDp = min(width, height) / density
-        val smallFolder = isSmallFolder(entry.type, drawable, width, height, shortDp, density)
-        val role = if (smallFolder && shortDp <= 72f) {
+        val recents = feature == LiquidGlassFeature.RECENTS
+        val smallFolder = !recents && isSmallFolder(entry.type, drawable, width, height, shortDp, density)
+        val role = if (recents) {
+            LiquidGlassSurfaceRole.PANEL
+        } else if (smallFolder && shortDp <= 72f) {
             LiquidGlassSurfaceRole.BUTTON
         } else if (entry.type == LiquidGlassParams.FOLDER_1X1 && shortDp > 72f) {
             LiquidGlassSurfaceRole.PANEL
@@ -450,7 +476,7 @@ internal object NativeLauncherGlass {
         } else {
             null
         }
-        if (entry.lastSettings == settings && entry.lastRole == role &&
+        if (entry.lastSettings == settings && entry.lastFeature == feature && entry.lastRole == role &&
             entry.lastRadius == nativeRadius && entry.lastSmallFolder == smallFolder &&
             NativeLiquidGlass.isDirectBlurTarget(drawable)
         ) {
@@ -463,7 +489,7 @@ internal object NativeLauncherGlass {
             drawable = drawable,
             role = role,
             style = settings.glassStyle,
-            tone = settings.shadeOverlayTone,
+            tone = if (recents) settings.recentsBackdropTone else settings.shadeOverlayTone,
             highlightEnabled = true,
             tintEnabled = settings.shadeGlassWhiteVeil,
             fixedRadius = nativeRadius,
@@ -471,9 +497,10 @@ internal object NativeLauncherGlass {
             dispersion = settings.dispersion,
             opacityScale = opacityScale,
             opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
-            scope = LiquidGlassScope.LAUNCHER,
+            scope = if (recents) LiquidGlassScope.RECENTS else LiquidGlassScope.LAUNCHER,
         )
         entry.lastSettings = settings
+        entry.lastFeature = feature
         entry.lastRole = role
         entry.lastRadius = nativeRadius
         entry.lastSmallFolder = smallFolder
@@ -757,7 +784,6 @@ internal object NativeLauncherGlass {
         drawable: Drawable,
         entry: Entry,
         settings: PanelSettings,
-        density: Float,
         feature: LiquidGlassFeature,
     ) {
         runCatching {
@@ -767,14 +793,13 @@ internal object NativeLauncherGlass {
                 entry.hasOriginalRenderEffect = true
             }
             val eff = settings.forFeature(feature)
-            val blurMultiplier = eff.effectiveOpticalParams(settings.glassStyle).blurMultiplier
-            val rawPx = (16f * blurMultiplier * density).coerceIn(0f, 160f)
-            val normalizedPx = if (rawPx < 0.5f) 0f else rawPx
+            // In overview the backdrop has already been blurred by OplusDepthController.
+            val normalizedPx = if (feature == LiquidGlassFeature.RECENTS) 0f else eff.effectiveOpticalParams(settings.glassStyle).blurRadius.toFloat()
             if (entry.appliedRenderBlurPx == normalizedPx && currentEffect === entry.appliedRenderEffect) {
                 return
             }
             val nextEffect = if (normalizedPx == 0f) {
-                null
+                RenderEffect.createOffsetEffect(0f, 0f)
             } else {
                 RenderEffect.createBlurEffect(normalizedPx, normalizedPx, Shader.TileMode.CLAMP)
             }
@@ -864,7 +889,6 @@ internal object NativeLauncherGlass {
         blurDrawable: Drawable,
         entry: Entry,
         settings: PanelSettings,
-        density: Float,
         feature: LiquidGlassFeature,
     ) {
         val currentParam = findBlurParam(blurDrawable) ?: return
@@ -874,8 +898,9 @@ internal object NativeLauncherGlass {
             entry.originalLayerBlurRadius = currentRadius
         }
         val eff = settings.forFeature(feature)
-        val blurMultiplier = eff.effectiveOpticalParams(settings.glassStyle).blurMultiplier
-        val targetRadius = (16f * blurMultiplier * density).roundToInt().coerceIn(1, 160)
+        val targetRadius = if (feature == LiquidGlassFeature.RECENTS) {
+            RecentsBackdrop.radius(entry.originalLayerBlurRadius ?: currentRadius, RecentsBackdrop.scale(settings, true))
+        } else eff.effectiveOpticalParams(settings.glassStyle).blurRadius
         if (entry.appliedLayerBlurRadius == targetRadius && currentRadius == targetRadius) {
             return
         }

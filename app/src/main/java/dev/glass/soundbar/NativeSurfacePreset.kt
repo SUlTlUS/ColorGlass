@@ -23,7 +23,7 @@ internal data class NativeSurfacePreset(
         motionMix = null,
     )
 
-    fun liquidGlass(clearMix: Any?, blurRadius: Int = LiquidGlassParams.BLUR_RADIUS): NativeSurfacePreset = copy(
+    fun liquidGlass(clearMix: Any?, blurRadius: Int): NativeSurfacePreset = copy(
         radius = blurRadius,
         color = 0,
         platformMix = clearMix ?: platformMix,

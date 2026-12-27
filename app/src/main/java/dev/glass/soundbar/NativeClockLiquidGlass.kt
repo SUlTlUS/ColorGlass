@@ -129,7 +129,9 @@ internal object NativeClockLiquidGlass {
 
         val surfaceControl = resolveSurfaceControl(view) ?: return false
         val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
-        val blurDrawable = ensureBlurDrawable(view, appContext, state, surfaceControl, density) ?: return false
+        val lockscreenSettings = settings.forFeature(LiquidGlassFeature.LOCKSCREEN)
+        val optics = lockscreenSettings.effectiveOpticalParams()
+        val blurDrawable = ensureBlurDrawable(view, appContext, state, surfaceControl, optics.blurRadius) ?: return false
 
         val w = view.width
         val h = view.height
@@ -159,7 +161,6 @@ internal object NativeClockLiquidGlass {
             }
 
             val isIos27 = settings.glassStyle == LiquidGlassStyle.IOS27
-            val lockscreenSettings = settings.forFeature(LiquidGlassFeature.LOCKSCREEN)
             val tint = computeClockTint(view.currentTextColor, isIos27, lockscreenSettings.shadeOverlayOpacity)
             val minDim = min(w, h).toFloat()
             val bevelPx = (if (isIos27) 14f else 18f) * density
@@ -173,6 +174,7 @@ internal object NativeClockLiquidGlass {
             shader.setFloatUniform("uBevelPx", bevelPx.coerceAtMost(state.maxBevelPx))
             shader.setFloatUniform("uRefractionPx", refractionPx)
             shader.setFloatUniform("uDispersion", settings.dispersion.coerceIn(0f, 1f))
+            shader.setFloatUniform("uSaturation", optics.effectiveSaturation)
             shader.setFloatUniform("uTint", tint[0], tint[1], tint[2], tint[3])
             shader.setFloatUniform("uHighlight", if (settings.borderHighlight) 1f else 0f)
             shader.setFloatUniform("uStyle", if (isIos27) 1f else 0f)
@@ -215,7 +217,7 @@ internal object NativeClockLiquidGlass {
         return if (chroma > 0.22f) {
             floatArrayOf(r, g, b, (baseAlpha + 0.08f).coerceAtMost(0.32f))
         } else {
-            floatArrayOf(0.97f, 0.985f, 1.0f, baseAlpha.coerceIn(0f, 0.30f))
+            floatArrayOf(0.985f, 0.985f, 0.985f, baseAlpha.coerceIn(0f, 0.30f))
         }
     }
 
@@ -224,10 +226,8 @@ internal object NativeClockLiquidGlass {
         appContext: Context,
         state: DigitState,
         surfaceControl: SurfaceControl,
-        density: Float,
+        targetRadius: Int,
     ): Drawable? {
-        // Low blur radius keeps wallpaper crisp and luminous like iOS 26/27 carved crystal clock.
-        val targetRadius = (2.5f * density).roundToInt().coerceIn(3, 9)
         val existing = state.blurDrawable
         if (existing != null && state.surfaceControl === surfaceControl && state.lastBlurRadiusPx == targetRadius) {
             return existing
@@ -494,6 +494,7 @@ internal object NativeClockLiquidGlass {
         uniform float uBevelPx;
         uniform float uRefractionPx;
         uniform float uDispersion;
+        uniform float uSaturation;
         uniform float4 uTint;
         uniform float uHighlight;
         uniform float uStyle;
@@ -532,10 +533,8 @@ internal object NativeClockLiquidGlass {
             float baseA = float(base.a);
             float3 color = baseA > 0.001 ? float3(base.rgb) / baseA : float3(base.rgb);
 
-            // Optical vibrancy + translucent glass tint.
             float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
-            float sat = mix(1.18, 1.13, uStyle);
-            color = clamp(mix(float3(luma), color, sat), 0.0, 1.0);
+            color = clamp(mix(float3(luma), color, uSaturation), 0.0, 1.0);
             color = mix(color, uTint.rgb, clamp(uTint.a, 0.0, 1.0));
 
             if (uHighlight > 0.5) {

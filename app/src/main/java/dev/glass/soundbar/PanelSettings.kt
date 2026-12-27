@@ -164,6 +164,9 @@ internal data class PanelSettings(
     val ios27CustomParams: String = "",
     val ios27SavedPresets: String = "",
     val scopedGlassConfigs: String = "",
+    val recentsBackdropTone: Float = 0f,
+    val recentsBackdropOpacity: Float = DEFAULT_TINT_OPACITY,
+    val recentsBackdropBlurScale: Float = DEFAULT_TINT_OPACITY,
 ) {
     fun hasFeatureOverride(feature: LiquidGlassFeature): Boolean =
         ScopedGlassConfig.decodeMap(scopedGlassConfigs).containsKey(feature.key)
@@ -449,6 +452,9 @@ internal data class PanelSettings(
                         c.getColumnIndex("ios27_custom_params").let { if (it >= 0) c.getString(it) ?: "" else "" },
                         c.getColumnIndex("ios27_saved_presets").let { if (it >= 0) c.getString(it) ?: "" else "" },
                         c.getColumnIndex("scoped_glass_configs").let { if (it >= 0) c.getString(it) ?: "" else "" },
+                        c.getColumnIndex("recents_backdrop_tone").let { if (it >= 0) c.getFloat(it).coerceIn(-1f, 1f) else 0f },
+                        c.getColumnIndex("recents_backdrop_opacity").let { if (it >= 0) c.getFloat(it).coerceIn(0f, 1f) else DEFAULT_TINT_OPACITY },
+                        c.getColumnIndex("recents_backdrop_blur_scale").let { if (it >= 0) c.getFloat(it).coerceIn(0f, 1f) else DEFAULT_TINT_OPACITY },
                     ) else null
                 }
             }.onFailure { ModuleDebugLog.e("GlassSoundbar", "Panel settings provider unavailable; retaining saved settings", it) }.getOrNull()
@@ -525,6 +531,9 @@ internal data class PanelSettings(
             p["ios27_custom_params"] as? String ?: "",
             p["ios27_saved_presets"] as? String ?: "",
             p["scoped_glass_configs"] as? String ?: "",
+            (p["recents_backdrop_tone"] as? Float ?: 0f).coerceIn(-1f, 1f),
+            (p["recents_backdrop_opacity"] as? Float ?: DEFAULT_TINT_OPACITY).coerceIn(0f, 1f),
+            (p["recents_backdrop_blur_scale"] as? Float ?: DEFAULT_TINT_OPACITY).coerceIn(0f, 1f),
         )
 
         fun local(context: Context): PanelSettings {
@@ -600,6 +609,9 @@ internal data class PanelSettings(
                 .putString("ios27_custom_params", settings.ios27CustomParams)
                 .putString("ios27_saved_presets", settings.ios27SavedPresets)
                 .putString("scoped_glass_configs", settings.scopedGlassConfigs)
+                .putFloat("recents_backdrop_tone", settings.recentsBackdropTone.coerceIn(-1f, 1f))
+                .putFloat("recents_backdrop_opacity", settings.recentsBackdropOpacity.coerceIn(0f, 1f))
+                .putFloat("recents_backdrop_blur_scale", settings.recentsBackdropBlurScale.coerceIn(0f, 1f))
                 .putFloat("portrait_position", settings.portraitPosition.coerceIn(-1f, 1f))
                 .putFloat("landscape_position", settings.landscapePosition.coerceIn(-1f, 1f))
                 .putInt("hook_log_level", settings.hookLogLevel)
@@ -927,7 +939,7 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs")).apply {
+        return MatrixCursor(arrayOf("enabled", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
             addRow(arrayOf<Any?>(
                 if (settings.enabled) 1 else 0, settings.size, settings.tint, settings.tone,
                 if (settings.ringerButton) 1 else 0, if (settings.dndButton) 1 else 0,
@@ -984,6 +996,9 @@ class SettingsProvider : ContentProvider() {
                 settings.ios27CustomParams,
                 settings.ios27SavedPresets,
                 settings.scopedGlassConfigs,
+                settings.recentsBackdropTone,
+                settings.recentsBackdropOpacity,
+                settings.recentsBackdropBlurScale,
             ))
         }
     }

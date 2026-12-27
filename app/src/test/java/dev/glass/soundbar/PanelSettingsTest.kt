@@ -6,21 +6,80 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PanelSettingsTest {
+    @Test fun recentsBackdropRoundTripsIndependentlyOfShade() {
+        val settings = PanelSettings(
+            enabled = true, recentsLiquidGlass = true,
+            recentsBackdropTone = -0.3f, recentsBackdropOpacity = 0.8f, recentsBackdropBlurScale = 0.25f,
+            shadeOverlayTone = 0.1f, shadeBackdropOpacity = 0.4f, shadeBlurScale = 0.9f,
+        )
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(settings)).getOrThrow()
+        assertEquals(settings, restored)
+        assertEquals(0.5f, RecentsBackdrop.scale(restored, true), 0f)
+        assertEquals(1f, RecentsBackdrop.scale(restored, false), 0f)
+        assertEquals(1f, RecentsBackdrop.scale(restored.copy(recentsLiquidGlass = false), true), 0f)
+        assertEquals(1f, RecentsBackdrop.scale(restored.copy(enabled = false), true), 0f)
+        assertEquals(0x40332211, RecentsBackdrop.overlayColor(0x00332211, 64, PanelSettings()))
+        assertEquals(0, RecentsBackdrop.overlayColor(0, 0, restored))
+    }
+
+    @Test fun recentsRadiusAppliesOnlyWithinDepthUpdate() {
+        assertEquals(180, RecentsBackdrop.transactionRadius(180))
+        RecentsBackdrop.withDepth(0.5f) {
+            assertEquals(90, RecentsBackdrop.transactionRadius(180))
+            RecentsBackdrop.withDepth(2f) { assertEquals(300, RecentsBackdrop.transactionRadius(180)) }
+            assertEquals(90, RecentsBackdrop.transactionRadius(180))
+        }
+        assertEquals(180, RecentsBackdrop.transactionRadius(180))
+    }
+
+    @Test fun saturationUsesTheSameBaselineAcrossFeaturesAndTintLevels() {
+        assertEquals(1f, GlassOpticalParams.DEFAULT.saturationScale, 0f)
+        assertEquals(1.45f, GlassOpticalParams.DEFAULT.effectiveSaturation, 0f)
+        for (value in listOf(0.5f, 1f, 1.5f, 1.8f)) {
+            val params = GlassOpticalParams(saturationScale = value)
+            val settings = PanelSettings().withCustomOpticalParams(params = params)
+            for (feature in LiquidGlassFeature.entries) {
+                for (level in listOf(0f, 0.5f, 1f)) {
+                    val scoped = settings.forFeature(feature).withOuterTintLevel(level)
+                    assertEquals(value, scoped.effectiveOpticalParams().saturationScale, 0f)
+                    assertEquals(1.45f * value, scoped.effectiveOpticalParams().effectiveSaturation, 0f)
+                }
+            }
+        }
+        val base = PanelSettings()
+        val scoped = base.withFeatureConfig(LiquidGlassFeature.CONTROL_CENTER,
+            base.withCustomOpticalParams(params = GlassOpticalParams(saturationScale = 0.7f)))
+        assertEquals(0.7f, scoped.forFeature(LiquidGlassFeature.CONTROL_CENTER).effectiveOpticalParams().saturationScale, 0f)
+        assertEquals(1f, scoped.forFeature(LiquidGlassFeature.NOTIFICATION).effectiveOpticalParams().saturationScale, 0f)
+    }
+
+    @Test fun shadeComponentsUseTheSharedBackdrop() {
+        assertTrue(LiquidGlassScope.NOTIFICATION.usesCapturedScrim)
+        assertTrue(LiquidGlassScope.CONTROL_CENTER.usesCapturedScrim)
+        assertTrue(LiquidGlassScope.LOCKSCREEN.usesCapturedScrim)
+        assertFalse(LiquidGlassScope.VOLUME.usesCapturedScrim)
+        assertFalse(LiquidGlassScope.LAUNCHER.usesCapturedScrim)
+    }
+
     @Test fun savedOpticalOverridesStayIndependentAndLegacyValuesRemainMultipliers() {
         val old = GlassOpticalParams.decode("blur=1.25,tint=1.5")
         assertTrue(!old.overridesOuterTintSlider)
-        assertEquals(1.25f, old.blurMultiplier, 0.0001f)
+        assertEquals(25, old.blurRadius)
+        assertEquals(1, GlassOpticalParams.decode("blur=0,customBlur=1").blurRadius)
+        assertEquals(80, GlassOpticalParams.decode("blurRadius=95,customBlur=1").blurRadius)
+        val migrated = GlassOpticalParams.decode("blur=1.25,customBlur=1")
+        assertEquals(25, GlassOpticalParams.decode(migrated.encode()).blurRadius)
         assertEquals(0.3f, old.resolvedTintAlpha(0.2f), 0.0001f)
         val style = LiquidGlassStyle.IOS27
         for (params in listOf(
-            GlassOpticalParams(customBlur = true, blurScale = 1.7f),
+            GlassOpticalParams(customBlur = true, blurRadius = 34),
             GlassOpticalParams(customTint = true, tintAlphaScale = 0f),
         )) {
             val saved = PanelSettings.fromValues(emptyMap<String, Any?>())
                 .withSavedOpticalPreset(style, "test", params, id = "a")
             val copy = PanelSettingsJson.decode(PanelSettingsJson.encode(saved)).getOrThrow()
             assertEquals(params, copy.savedOpticalPresets(style).single().params)
-            assertEquals(if (params.customBlur) params.blurScale else 0.2f, copy.effectiveOpticalParams(style).blurScale, 0.001f)
+            assertEquals(if (params.customBlur) params.blurRadius else 4, copy.effectiveOpticalParams(style).blurRadius)
             assertTrue(copy.effectiveOpticalParams(style).overridesOuterTintSlider)
             assertEquals(copy, copy.withOuterTintLevel(1f))
             val reset = copy.withOpticalPreset(style, GlassOpticalPreset.DEFAULT)
@@ -30,7 +89,7 @@ class PanelSettingsTest {
 
     @Test fun outerSliderCannotClearManualOverridesEvenAtDefaultBlur() {
         val both = GlassOpticalParams(
-            customBlur = true, blurScale = 0.2f, bevelScale = 0.85f,
+            customBlur = true, blurRadius = 4, bevelScale = 0.85f,
             customTint = true, tintAlphaScale = 0.62f,
         )
         for (style in LiquidGlassStyle.entries) {
@@ -283,7 +342,7 @@ class PanelSettingsTest {
     @Test
     fun `optical presets preserve ios27 custom and saved parameters`() {
         val custom27 = GlassOpticalParams(
-            blurScale = 0.75f,
+            blurRadius = 15,
             refractionScale = 1.25f,
             bevelScale = 1.15f,
             dispersionScale = 0.4f,
@@ -303,7 +362,7 @@ class PanelSettingsTest {
         assertEquals(custom27.clamped(), s.effectiveOpticalParams(LiquidGlassStyle.IOS27))
 
         // Saving a named preset for iOS 27 selects it without overwriting custom params.
-        val namedParams = custom27.copy(blurScale = 0.2f, dispersionScale = 0.8f)
+        val namedParams = custom27.copy(blurRadius = 4, dispersionScale = 0.8f)
         s = s.withSavedOpticalPreset(LiquidGlassStyle.IOS27, "通透|定制", namedParams, id = "p1")
         assertEquals("saved:p1", s.activeOpticalPresetKey(LiquidGlassStyle.IOS27))
         assertEquals(namedParams.clamped(), s.effectiveOpticalParams(LiquidGlassStyle.IOS27))
@@ -326,6 +385,6 @@ class PanelSettingsTest {
             .withoutSavedOpticalPreset(LiquidGlassStyle.IOS27, "p1")
         assertTrue(deleted.savedOpticalPresets(LiquidGlassStyle.IOS27).isEmpty())
         assertEquals(GlassOpticalPreset.DEFAULT.key, deleted.activeOpticalPresetKey(LiquidGlassStyle.IOS27))
-        assertEquals(GlassOpticalParams.DEFAULT.copy(blurScale = 0.2f), deleted.effectiveOpticalParams(LiquidGlassStyle.IOS27))
+        assertEquals(GlassOpticalParams.DEFAULT.copy(blurRadius = 4), deleted.effectiveOpticalParams(LiquidGlassStyle.IOS27))
     }
 }

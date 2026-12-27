@@ -38,6 +38,7 @@
     <string name="shade_overlay_tone_title">Backdrop Overlay Tone</string>
     <string name="shade_overlay_opacity_title">Backdrop Overlay Opacity</string>
     <string name="shade_blur_scale_title">Backdrop Blur Strength</string>
+    <string name="shared_shade_backdrop">Shared notification and Control Center backdrop</string>
     <string name="section_adjustments">Adjustments</string>
     <string name="section_display">Display</string>
     <string name="section_game_volume">In-Game Volume</string>
@@ -183,6 +184,7 @@
     <string name="liquid_glass_reset_to_global">Reset to Global</string>
     <string name="launcher_liquid_glass_title">Launcher Liquid Glass</string>
     <string name="recents_liquid_glass_title">Recents</string>
+    <string name="recents_backdrop_title">Recents backdrop</string>
     <string name="scope_launcher">Launcher</string>
     <string name="cd_back">Back</string>
 
