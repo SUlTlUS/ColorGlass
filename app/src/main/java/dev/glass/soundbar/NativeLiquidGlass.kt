@@ -713,15 +713,16 @@ internal object NativeLiquidGlass {
                 opticalParams = p,
             )
             val finalAlpha = tint[3].coerceIn(0f, 0.98f)
+            val isActiveControl = finalAlpha >= 0.75f
             // Preserve the sampled base under the veil and the 0.95/0.96 active states.
-            if (target.tintEnabled && !p.customTint && finalAlpha < 0.95f && tier?.blackVeilAlpha != null) {
+            if (target.tintEnabled && !p.customTint && !isActiveControl && tier?.blackVeilAlpha != null) {
                 val light = p.resolvedTintAlpha(tier.veilAlpha)
                 val black = p.resolvedTintAlpha(tier.blackVeilAlpha)
                 val base = ((finalAlpha - light) / (1f - light)).coerceIn(0f, 1f)
                 blackVeilAlpha = black + base * (1f - black)
             }
             shader.setFloatUniform("uTint", tint[0], tint[1], tint[2], finalAlpha)
-            shader.setFloatUniform("uContrast", if (target.tintEnabled && !p.customTint) p.adaptiveTintContrast(night) else 0f)
+            shader.setFloatUniform("uContrast", if (target.tintEnabled && !p.customTint && !isActiveControl) p.adaptiveTintContrast(night) else 0f)
         } else if (volumeTintOverride) {
             shader.setFloatUniform("uTint", spec.tintR, spec.tintG, spec.tintB, spec.tintAlpha.coerceIn(0f, 0.98f))
             shader.setFloatUniform("uContrast", spec.contrast)
@@ -1205,10 +1206,16 @@ internal object NativeLiquidGlass {
                 // combined alpha ~0.59-0.62) with additive/screen blend, whereas inactive tiles stay
                 // at luma <= 0.48. Only boost opacity in automatic mode.
                 val brightFactor = ((luma - 0.62f) / 0.24f).coerceIn(0f, 1f)
-                val alphaFactor = ((rawAlpha - 0.25f) / 0.25f).coerceIn(0f, 1f)
+                val alphaFactor = ((rawAlpha - 0.20f) / 0.20f).coerceIn(0f, 1f)
                 val activeStrength = brightFactor * alphaFactor
                 val activeAlpha = 0.96f
                 a = baseAlpha + (activeAlpha - baseAlpha) * activeStrength
+                if (activeStrength > 0.5f && (maxOf(r, g, b) - minOf(r, g, b)) < 0.12f) {
+                    val outR = r + (1f - r) * activeStrength
+                    val outG = g + (1f - g) * activeStrength
+                    val outB = b + (1f - b) * activeStrength
+                    return floatArrayOf(outR, outG, outB, a)
+                }
             } else {
                 a = baseAlpha
             }

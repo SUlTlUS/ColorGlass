@@ -640,8 +640,8 @@ class NativeLiquidGlassTest {
             opacityScale = 1f,
         )
 
-        assertTrue("Active Control Center button should retain native RGB (was rgb=${onButton[0]}, a=${onButton[3]})", onButton[0] == 224 / 255f && onButton[3] >= 0.95f)
-        assertTrue("Active Control Center slider fill should retain native RGB (was rgb=${sliderFill[0]}, a=${sliderFill[3]})", sliderFill[0] == 224 / 255f && sliderFill[3] >= 0.95f)
+        assertTrue("Active Control Center button should stay bright white (was rgb=${onButton[0]}, a=${onButton[3]})", onButton[0] >= 0.98f && onButton[3] >= 0.95f)
+        assertTrue("Active Control Center slider fill should stay bright white (was rgb=${sliderFill[0]}, a=${sliderFill[3]})", sliderFill[0] >= 0.98f && sliderFill[3] >= 0.95f)
         assertTrue("Inactive Control Center slider track should stay translucent (was ${sliderTrack[3]})", sliderTrack[3] <= 0.24f)
         assertTrue("Inactive light button should stay translucent (was ${offButton[3]})", offButton[3] <= 0.12f)
         assertTrue("Inactive dark button should stay translucent (was ${offDarkButton[3]})", offDarkButton[3] <= 0.24f)
