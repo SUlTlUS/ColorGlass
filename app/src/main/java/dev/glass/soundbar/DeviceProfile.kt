@@ -7,8 +7,8 @@ internal enum class DeviceProfile(
     val visualBoundsMethod: String,
     val usesLegacyEdgeStroke: Boolean,
 ) {
-    ACE_6(null, "mVolumeBackgroundBlurDrawable", "resolveVisualCapsuleInto", true),
-    ONEPLUS_15("blurHostHelper", "panelBackground", "resolveVisualShapeInto", false);
+    LEGACY_DYNAMIC_BLUR(null, "mVolumeBackgroundBlurDrawable", "resolveVisualCapsuleInto", true),
+    PLATFORM_BLUR("blurHostHelper", "panelBackground", "resolveVisualShapeInto", false);
 
     companion object {
         @Volatile var current: DeviceProfile? = null
@@ -41,7 +41,7 @@ internal enum class DeviceProfile(
 
         /** Scan verified SystemUI volume contracts in priority order (platform blur first, then legacy). */
         fun select(matches: (DeviceProfile) -> Boolean): DeviceProfile? =
-            listOf(ONEPLUS_15, ACE_6).firstOrNull(matches)
+            listOf(PLATFORM_BLUR, LEGACY_DYNAMIC_BLUR).firstOrNull(matches)
 
         fun verifyContract(profile: DeviceProfile, view: Class<*>, host: Class<*>) {
             val owner = profile.backgroundOwner?.let { fieldType(view, it) } ?: view

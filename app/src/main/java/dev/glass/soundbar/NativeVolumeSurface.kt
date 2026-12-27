@@ -59,7 +59,7 @@ internal object NativeVolumeSurface {
         baseline = if (proxy != null) {
             val config = Reflect.call(proxy, "getBlurConfig")!!
             NativeLiquidGlass.originalPreset(config) ?: NativeSurfacePreset.capture(config)
-        } else if (DeviceProfile.current == DeviceProfile.ACE_6 && panelProxy != null) {
+        } else if (DeviceProfile.current == DeviceProfile.LEGACY_DYNAMIC_BLUR && panelProxy != null) {
             legacyBaseline(slider, panelProxy)
         } else null
         progressDrawable(slider)?.let { drawable ->
@@ -350,7 +350,7 @@ internal object NativeVolumeSurface {
     private fun blurProxy(slider: View): Any? = autoBlur(slider)?.let { Reflect.call(it, "getViewBlurProxy") }
 
     private fun progressDrawable(slider: View): Drawable? =
-        if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) Reflect.field(slider, "mProgressBlurDrawable") as? Drawable
+        if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) Reflect.field(slider, "mProgressBlurDrawable") as? Drawable
         else null
 
     private fun legacyTint(slider: View): GradientDrawable? {

@@ -10,9 +10,9 @@
 
 | APK | 包名 | versionName | versionCode | 命中契约 / 关键字段 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `ONEPLUS_15`（平台模糊） | 来自 `17.0.2.302` `system_ext.img`（SHA-256 `d529e252…`）；42/44 目标类精确命中（`OplusCloseAll` 为前缀，`OplusVolumeSettingsButtonMaterialHost` 仅旧契约使用） |
-| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `ONEPLUS_15`（平台模糊） | 来自 `17.0.2.300` `system_ext.img`（Find X9 Ultra 包，SHA-256 `97c79006…`）；全部 41 个非旧契约核心类与 `OplusVolumeDialogView$initODICaptionsH$1.sideAccessoryHosts()` 命中 |
-| `SystemUI.apk` | `com.android.systemui` | `17.99.02` | — | `ONEPLUS_15` / `ACE_6` | 见下方 `2026-10-05` 历史对比记录 |
+| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.302` `system_ext.img`（SHA-256 `d529e252…`）；42/44 目标类精确命中（`OplusCloseAll` 为前缀，`OplusVolumeSettingsButtonMaterialHost` 仅旧契约使用） |
+| `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.300` `system_ext.img`（Find X9 Ultra 包，SHA-256 `97c79006…`）；全部 41 个非旧契约核心类与 `OplusVolumeDialogView$initODICaptionsH$1.sideAccessoryHosts()` 命中 |
+| `SystemUI.apk` | `com.android.systemui` | `17.99.02` | — | `PLATFORM_BLUR` / `LEGACY_DYNAMIC_BLUR` | 见下方 `2026-10-05` 历史对比记录 |
 | `SystemUIPlugin.apk` | `com.oplus.systemui.plugins` | `17.000.002` | `17000002` | `r8.t41.l`、`InstantContainer`（`h`/`q`） | 来自 `17.0.2.302` 与 `17.0.2.300`（Find X9 Ultra）`system_ext.img`（SHA-256 完全一致：`7ea667f2…`）；全部 Hook 契约直接匹配 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.3` | `170060003` | `v/G/l/e` + `H`/`c`（`defpackage.ls0` → `com.oplus.posteffect.drawable.b` → `a`） | 来自 `17.0.2.302` `system_ext.img`；与 `17.6.4` 快路径完全一致 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.4` | `170060004` | `v/G/l/e` + `H`/`c`（`defpackage.is0`、`com.oplus.posteffect.drawable.b.n(et0, g34)` → `a`） | 快路径 1；已由 `17.0.2.300` `system_ext.img`（Find X9 Ultra，SHA-256 `c612d59a…`）通过 REA 核对，`pi0.a → af2(a: Bitmap, b: boolean)`、`et0` 无参构造且 `c` 为 `blurRadius` |
@@ -26,12 +26,12 @@
 
 Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约扫描：
 
-1. **`ONEPLUS_15`（平台模糊契约，优先）**
-2. **`ACE_6`（旧版描边契约，回退）**
+1. **`PLATFORM_BLUR`（平台模糊契约，优先）**
+2. **`LEGACY_DYNAMIC_BLUR`（旧版描边契约，回退）**
 
 两套契约均要求 `OplusVolumeDialogView` 具备通用容器字段：`mDialogView`、`mVolumeRecyclerview`、`volumeListAdapter`、`volumeInteractor`、`mMoreRowStreamLl`，以及 `OplusVolumeSeekBar.mMaterialHost`。
 
-| 契约项 | `ONEPLUS_15`（平台模糊） | `ACE_6`（旧版描边） |
+| 契约项 | `PLATFORM_BLUR`（平台模糊） | `LEGACY_DYNAMIC_BLUR`（旧版描边） |
 | --- | --- | --- |
 | 面板背景宿主与字段 | `OplusVolumeDialogView.blurHostHelper.panelBackground` | `OplusVolumeDialogView.mVolumeBackgroundBlurDrawable` |
 | 滑块可见边界方法 | `mMaterialHost.resolveVisualShapeInto(Rect)` | `mMaterialHost.resolveVisualCapsuleInto(Rect)` |

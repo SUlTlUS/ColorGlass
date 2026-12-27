@@ -902,7 +902,7 @@ class SoundbarModule : XposedModule() {
                 }
             }
             val view = Class.forName("com.oplus.systemui.volume.view.OplusVolumeDialogView", false, param.classLoader)
-            if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+            if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
                 NativeClockLiquidGlass.initClassLoader(param.classLoader)
                 NativeSystemUiGlass.initClassLoader(param.classLoader)
                 NativeSystemUiGlass.onPluginClassLoaderDiscovered = ::installSystemUiPluginHooks

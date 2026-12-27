@@ -370,10 +370,10 @@ internal object NativeLiquidGlass {
                     clearMixConfig(proxy.javaClass.classLoader)
                 }
                 val saved = savedConfigs.getOrPut(config) {
-                    val onePlus15 = DeviceProfile.current == DeviceProfile.ONEPLUS_15
-                    val stroke = if (onePlus15) runCatching { Reflect.call(config, "getGradientStrokeLineParam") }.getOrNull() else null
-                    val optics = if (onePlus15) runCatching { Reflect.call(config, "getOpticsParams") }.getOrNull() else null
-                    val innerShadow = if (onePlus15) runCatching { Reflect.call(config, "getInnerShadowParams") }.getOrNull() else null
+                    val platformBlur = DeviceProfile.current == DeviceProfile.PLATFORM_BLUR
+                    val stroke = if (platformBlur) runCatching { Reflect.call(config, "getGradientStrokeLineParam") }.getOrNull() else null
+                    val optics = if (platformBlur) runCatching { Reflect.call(config, "getOpticsParams") }.getOrNull() else null
+                    val innerShadow = if (platformBlur) runCatching { Reflect.call(config, "getInnerShadowParams") }.getOrNull() else null
                     val original = NativeSurfacePreset.capture(config)
                     SavedConfig(
                         proxy = proxy,
@@ -382,7 +382,7 @@ internal object NativeLiquidGlass {
                         stroke = stroke,
                         optics = optics,
                         innerShadow = innerShadow,
-                        hasPlatformLight = onePlus15,
+                        hasPlatformLight = platformBlur,
                         preservePlatformMix = preservePlatformMix,
                         activePreset = original.liquidGlass(clearMix, targetBlur),
                     )
@@ -457,7 +457,7 @@ internal object NativeLiquidGlass {
                 opticalParams = opticalParams,
             )
         }
-        if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+        if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
             (Reflect.field(slider, "mProgressBlurDrawable") as? Drawable)?.let { progress ->
                 attach(
                     host = slider,
@@ -805,7 +805,7 @@ internal object NativeLiquidGlass {
     }
 
     internal fun clearProxyPlatformShader(proxy: Any) {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return
         runCatching { Reflect.call(proxy, "getCachePlatformStaticBlurDrawable") }
             .getOrNull()
             ?.let(::clearPlatformShader)
@@ -829,7 +829,7 @@ internal object NativeLiquidGlass {
     }.getOrDefault(false)
 
     internal fun clearProxyBlendParamsOnly(proxy: Any) {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return
         runCatching { Reflect.call(proxy, "getCachePlatformStaticBlurDrawable") }
             .getOrNull()
             ?.let(::clearPlatformBlendParamsOnly)
@@ -1117,7 +1117,7 @@ internal object NativeLiquidGlass {
     }
 
     private fun restoreProxyPlatformShader(proxy: Any, drawable: Drawable?, enableShader: Boolean) {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return
         val candidates = LinkedHashSet<Any>()
         runCatching { Reflect.call(proxy, "getCachePlatformStaticBlurDrawable") }.getOrNull()?.let(candidates::add)
         if (drawable != null && drawable.javaClass.simpleName == "PlatformBlurDrawable") {

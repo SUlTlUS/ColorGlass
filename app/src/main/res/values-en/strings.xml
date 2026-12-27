@@ -103,6 +103,9 @@
     <string name="row_enable_module">Enable Module</string>
     <string name="row_lsposed">LSPosed</string>
     <string name="status_ready">Ready</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_missing_scope">Missing Scope</string>
     <string name="status_inactive">Inactive</string>
     <string name="row_scope_details">Scope Status</string>
     <string name="scope_systemui">SystemUI</string>

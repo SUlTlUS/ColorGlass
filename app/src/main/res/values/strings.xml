@@ -103,6 +103,9 @@
     <string name="row_enable_module">启用模块</string>
     <string name="row_lsposed">LSPosed</string>
     <string name="status_ready">已就绪</string>
+    <string name="status_connecting">连接中…</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="status_missing_scope">缺少作用域</string>
     <string name="status_inactive">未激活</string>
     <string name="row_scope_details">作用域状态</string>
     <string name="scope_systemui">系统界面</string>
