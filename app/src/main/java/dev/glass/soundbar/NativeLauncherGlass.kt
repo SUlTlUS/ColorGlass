@@ -235,15 +235,39 @@ internal object NativeLauncherGlass {
         return runCatching { Reflect.call(drawable, getter) as? Float }.getOrNull() ?: 1f
     }
 
-    internal fun overlayArgb(drawable: Drawable): Int {
+    private val materialReaders = mutableMapOf<ClassLoader, Method?>()
+
+    internal fun materialColor(host: View): Int = runCatching {
+        val loader = host.javaClass.classLoader?.takeIf { host.javaClass.name.startsWith("com.android.launcher") }
+            ?: host.context.classLoader
+        if (!materialReaders.containsKey(loader)) {
+            materialReaders[loader] = runCatching {
+                Class.forName("com.android.launcher3.uioverrides.states.blurdrawable.BlurUtils", false, loader)
+                    .getDeclaredMethod("getBlurColorParams", Context::class.java).apply { isAccessible = true }
+            }.getOrNull()
+        }
+        // The one-argument ROM overload uses both uiMode and the current wallpaper brightness.
+        val params = materialReaders[loader]?.invoke(null, host.context) ?: return 0
+        val mix = Reflect.call(params, "getMixColor") as Int
+        val blend = Reflect.call(params, "getBlendColor") as Int
+        NativeLiquidGlass.compositeOver(mix, blend)
+    }.getOrDefault(0)
+
+    internal fun overlayArgb(drawable: Drawable, desktop: View? = null): Int {
         // DirtyValue.get() consumes the dirty flag. Leave updates for the launcher.
         fun overrideColor(name: String): Int {
             val stored = field(drawable, name) ?: return 0
             return (stored as? Int) ?: (field(stored, "value") as? Int) ?: 0
         }
         val mix = overrideColor("mOverrideMixColor")
-        if (mix ushr 24 != 0) return mix
         val blend = overrideColor("mOverrideBlendColor")
+        if (desktop != null) {
+            val override = NativeLiquidGlass.compositeOver(mix, blend)
+            if (override ushr 24 != 0) return override
+            val material = materialColor(desktop)
+            if (material ushr 24 != 0) return material
+        }
+        if (mix ushr 24 != 0) return mix
         if (blend ushr 24 != 0) return blend
         val base = field(drawable, "mDefaultDrawable") as? Drawable
         val color = NativeLiquidGlass.drawableColor(base)

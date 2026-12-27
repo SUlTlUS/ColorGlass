@@ -295,6 +295,15 @@ class NativeLiquidGlassTest {
         assertEquals(0.06f, ios27Clear[3], 0.001f)
     }
 
+    @Test fun shortcutSurfaceFollowsFirstLayerWithoutBakingInDodgeOrShadow() {
+        class Layer(val color: Int)
+        val layers = mutableListOf(Layer(0x4d666666), Layer(0x404d4d4d), Layer(0x55000000))
+        assertEquals(0x4d666666, NativeLiquidGlass.shortcutMaterial(layers))
+        layers[0] = Layer(0x14e6e6e6)
+        assertEquals(0x14e6e6e6, NativeLiquidGlass.shortcutMaterial(layers))
+        assertEquals(0, NativeLiquidGlass.shortcutMaterial(emptyList<Layer>()))
+    }
+
     @Test fun directBlurCapturesNativeLayersBeforeTheyAreCleared() {
         class Layer(val color: Int)
         class Shader(val multiBlendParam: MutableList<Layer>)

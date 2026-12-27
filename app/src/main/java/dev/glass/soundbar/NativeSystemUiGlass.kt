@@ -1953,7 +1953,7 @@ internal object NativeSystemUiGlass {
                 if (entry.lastSettings != settings || !NativeLiquidGlass.isDirectBlurTarget(drawable)) {
                     val eff = settings.forFeature(feature)
                     val opticalParams = eff.effectiveOpticalParams(settings.glassStyle)
-                    stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius)
+                    stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius, host)
                     val night = settings.isNight(host.context)
                     val tone = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
                         if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
@@ -2005,7 +2005,7 @@ internal object NativeSystemUiGlass {
                     } else if (entry.lastSettings != settings || entry.lastFeature != feature) {
                         val eff = settings.forFeature(feature)
                         val opticalParams = eff.effectiveOpticalParams(settings.glassStyle)
-                        stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius)
+                        stripDirectBlurNativeEffects(drawable, opticalParams.blurRadius, host)
                         val night = settings.isNight(host.context)
                         val tone = if (entry.role == LiquidGlassSurfaceRole.PANEL) {
                             if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
@@ -2148,8 +2148,13 @@ internal object NativeSystemUiGlass {
     private fun stripDirectBlurNativeEffects(
         blurDrawable: Drawable,
         targetRadius: Int,
+        host: View? = null,
     ) {
-        NativeLiquidGlass.rememberDirectColor(blurDrawable)
+        if (host?.javaClass?.simpleName == "OplusLaunchableImageView") {
+            NativeLiquidGlass.refreshShortcutMaterial(blurDrawable)
+        } else {
+            NativeLiquidGlass.rememberDirectColor(blurDrawable)
+        }
         runCatching { Reflect.call(blurDrawable, "setGradientStrokeLineParams", null) }
         runCatching { Reflect.call(blurDrawable, "setOpticsParams", null) }
         runCatching { Reflect.call(blurDrawable, "setInnerShadowParams", null) }

@@ -138,7 +138,9 @@ internal object NativeLiquidGlass {
                 night = night,
                 amount = clampedProgress,
                 target = target,
-                sampledTintArgb = directTint(host, host.background),
+                sampledTintArgb = if (scope == LiquidGlassScope.LAUNCHER) {
+                    NativeLauncherGlass.materialColor(host).takeIf { it ushr 24 != 0 } ?: directTint(host, host.background)
+                } else directTint(host, host.background),
             )
             val blurPx = opticalParams.blurRadius * clampedProgress
             val glassShaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
@@ -580,7 +582,9 @@ internal object NativeLiquidGlass {
         } else 0
         val sampledTintArgb = if (bannerColor ushr 24 != 0) bannerColor else when (target.scope) {
             LiquidGlassScope.VOLUME -> 0
-            LiquidGlassScope.LAUNCHER, LiquidGlassScope.RECENTS ->
+            LiquidGlassScope.LAUNCHER ->
+                NativeLauncherGlass.overlayArgb(drawable, host).takeIf { it ushr 24 != 0 } ?: directTint(host, drawable)
+            LiquidGlassScope.RECENTS ->
                 NativeLauncherGlass.overlayArgb(drawable).takeIf { it ushr 24 != 0 } ?: directTint(host, drawable)
             else -> targetConfig?.let { sampleNativeOverlayArgb(it) }?.takeIf { it ushr 24 != 0 }
                 ?: directTint(host, drawable)
@@ -905,6 +909,22 @@ internal object NativeLiquidGlass {
 
     private val savedDirectColors = WeakHashMap<Drawable, Int>()
 
+    internal fun shortcutMaterial(layers: List<*>?): Int {
+        // KeyguardClockBase puts the surface luminance first, followed by dodge and shadow.
+        val first = layers?.firstOrNull() ?: return 0
+        return (Reflect.fieldOrNull(first, "color") as? Int) ?: 0
+    }
+
+    internal fun refreshShortcutMaterial(drawable: Drawable): Boolean {
+        val color = runCatching {
+            val shader = Reflect.call(drawable, "getDrawableShader") ?: return false
+            shortcutMaterial(Reflect.fieldOrNull(shader, "multiBlendParam") as? List<*>)
+        }.getOrDefault(0)
+        if (color ushr 24 == 0) return false
+        savedDirectColors[drawable] = color
+        return true
+    }
+
     // BaseDrawable replaces multiBlendParam when the native shader is stripped.
     internal fun rememberDirectColor(drawable: Drawable, source: Drawable = drawable) {
         val color = drawableColor(source).takeIf { it ushr 24 != 0 } ?: postEffectColor(source)
@@ -938,6 +958,11 @@ internal object NativeLiquidGlass {
     }
 
     private fun directTint(host: View, drawable: Drawable?): Int {
+        if (drawable != null && host.javaClass.simpleName == "OplusLaunchableImageView" &&
+            refreshShortcutMaterial(drawable)) {
+            // The ROM can replace the layers on the same drawable after a state change.
+            runCatching { Reflect.call(drawable, "setShaderBlendParams", ArrayList<Any>()) }
+        }
         if (drawable != null) savedDirectColors[drawable]?.let { return it }
         host.backgroundTintList?.let {
             val color = it.getColorForState(host.drawableState, it.defaultColor)
@@ -1118,7 +1143,7 @@ internal object NativeLiquidGlass {
         return compositeOver(top, bottom)
     }
 
-    private fun compositeOver(src: Int, dst: Int): Int {
+    internal fun compositeOver(src: Int, dst: Int): Int {
         val sa = ((src ushr 24) and 0xFF) / 255f
         val da = ((dst ushr 24) and 0xFF) / 255f
         if (sa <= 0.001f) return dst
