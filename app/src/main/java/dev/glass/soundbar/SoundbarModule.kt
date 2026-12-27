@@ -1709,6 +1709,25 @@ class SoundbarModule : XposedModule() {
                     }
                 }
             }
+            runCatching {
+                val slider = Class.forName("com.oplus.systemui.volume.OplusVolumeSeekBar", false, param.classLoader)
+                val drawMethod = slider.declaredMethods.firstOrNull {
+                    it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
+                } ?: slider.declaredMethods.firstOrNull {
+                    it.name == "onDraw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
+                }
+                if (drawMethod != null) {
+                    hook(drawMethod).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            val seekBar = chain.thisObject as android.view.View
+                            val canvas = chain.getArg(0) as android.graphics.Canvas
+                            NativeVolumePercentage.drawAfter(seekBar, canvas)
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Volume percentage draw failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Volume percentage hook unavailable", it) }
             val blurDrawable = Class.forName("com.oplusos.systemui.common.blurability.drawable.AutoBlurDrawable", false, param.classLoader)
             blurDrawable.declaredMethods.filter { it.name == "draw" && it.parameterCount == 1 }.forEach { method ->
                 hook(method).intercept { chain ->

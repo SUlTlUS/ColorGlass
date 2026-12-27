@@ -161,6 +161,14 @@ class PanelSettingsTest {
         assertTrue(restored.lockscreenClockLiquidGlass)
     }
 
+    @Test fun showVolumePercentageDefaultsOffAndSurvivesBackup() {
+        assertFalse(PanelSettings.fromValues(emptyMap<String, Any?>()).showVolumePercentage)
+        val enabled = PanelSettings.fromValues(mapOf("show_volume_percentage" to true))
+        assertTrue(enabled.showVolumePercentage)
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(enabled)).getOrThrow()
+        assertTrue(restored.showVolumePercentage)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()

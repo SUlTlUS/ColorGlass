@@ -813,6 +813,7 @@ private fun AppearanceSection(
         val items = listOf(
             SwitchSetting(stringResource(R.string.switch_disable_auto_thin), !settings.autoThin) { onChange(settings.copy(autoThin = !it)) },
             SwitchSetting(stringResource(R.string.switch_hide_labels), settings.hideLabels) { onChange(settings.copy(hideLabels = it)) },
+            SwitchSetting(stringResource(R.string.switch_show_volume_percentage), settings.showVolumePercentage) { onChange(settings.copy(showVolumePercentage = it)) },
             SwitchSetting(stringResource(R.string.switch_hide_multi_app), settings.hideMultiAppVolume) { onChange(settings.copy(hideMultiAppVolume = it)) },
             SwitchSetting(stringResource(R.string.switch_left_side), settings.leftSide) { onChange(settings.copy(leftSide = it)) },
             SwitchSetting(stringResource(R.string.switch_block_app_volume), settings.blockAppVolume) {

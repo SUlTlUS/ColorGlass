@@ -109,6 +109,7 @@ internal data class PanelSettings(
     val dndButton: Boolean = true,
     val headsetButton: Boolean = true,
     val hideLabels: Boolean = false,
+    val showVolumePercentage: Boolean = false,
     val radiusScale: Float = 1f,
     val darkTone: Float = tone,
     val headsetModes: Int = 14,
@@ -398,6 +399,7 @@ internal data class PanelSettings(
                         c.getInt(0) != 0, c.getFloat(1), c.getFloat(2), c.getFloat(3),
                         c.getInt(4) != 0, c.getInt(5) != 0, c.getInt(6) != 0,
                         c.getColumnIndex("hide_labels").let { it >= 0 && c.getInt(it) != 0 },
+                        c.getColumnIndex("show_volume_percentage").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("radius_scale").let { if (it >= 0) c.getFloat(it).coerceIn(0f, 1f) else 1f },
                         c.getColumnIndex("dark_tone").let { if (it >= 0) c.getFloat(it).coerceIn(-1f, 1f) else c.getFloat(3) },
                         c.getColumnIndex("headset_modes").let { if (it >= 0) c.getInt(it) and 15 else 14 },
@@ -477,6 +479,7 @@ internal data class PanelSettings(
             p["tint"] as? Float ?: 0.22f, (p["tone"] as? Float ?: 0f).coerceIn(-1f, 1f),
             p["ringer_button"] as? Boolean ?: true, p["dnd_button"] as? Boolean ?: true,
             p["headset_button"] as? Boolean ?: true, p["hide_labels"] as? Boolean ?: false,
+            p["show_volume_percentage"] as? Boolean ?: false,
             (p["radius_scale"] as? Float ?: 1f).coerceIn(0f, 1f),
             (p["dark_tone"] as? Float ?: p["tone"] as? Float ?: 0f).coerceIn(-1f, 1f),
             (p["headset_modes"] as? Int ?: 14) and 15,
@@ -621,6 +624,7 @@ internal data class PanelSettings(
                 .putBoolean("dnd_button", settings.dndButton)
                 .putBoolean("headset_button", settings.headsetButton)
                 .putBoolean("hide_labels", settings.hideLabels)
+                .putBoolean("show_volume_percentage", settings.showVolumePercentage)
                 .putFloat("radius_scale", settings.radiusScale.coerceIn(0f, 1f))
                 .apply {
                     VolumeIconStream.entries.forEach { stream ->
@@ -939,12 +943,13 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
+        return MatrixCursor(arrayOf("enabled", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_volume_percentage", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
             addRow(arrayOf<Any?>(
                 if (settings.enabled) 1 else 0, settings.size, settings.tint, settings.tone,
                 if (settings.ringerButton) 1 else 0, if (settings.dndButton) 1 else 0,
                 if (settings.headsetButton) 1 else 0,
                 if (settings.hideLabels) 1 else 0,
+                if (settings.showVolumePercentage) 1 else 0,
                 settings.radiusScale,
                 settings.darkTone,
                 settings.headsetModes,
