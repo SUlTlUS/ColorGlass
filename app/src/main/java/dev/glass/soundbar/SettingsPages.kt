@@ -809,20 +809,40 @@ private fun AppearanceSection(
             }
         }
     }
+    var pctOpacity by remember(settings.volumePercentageOpacity) {
+        mutableStateOf(settings.volumePercentageOpacity)
+    }
     Ios27ListSection(title = stringResource(R.string.section_display)) {
-        val items = listOf(
-            SwitchSetting(stringResource(R.string.switch_disable_auto_thin), !settings.autoThin) { onChange(settings.copy(autoThin = !it)) },
-            SwitchSetting(stringResource(R.string.switch_hide_labels), settings.hideLabels) { onChange(settings.copy(hideLabels = it)) },
-            SwitchSetting(stringResource(R.string.switch_show_volume_percentage), settings.showVolumePercentage) { onChange(settings.copy(showVolumePercentage = it)) },
-            SwitchSetting(stringResource(R.string.switch_hide_multi_app), settings.hideMultiAppVolume) { onChange(settings.copy(hideMultiAppVolume = it)) },
-            SwitchSetting(stringResource(R.string.switch_left_side), settings.leftSide) { onChange(settings.copy(leftSide = it)) },
-            SwitchSetting(stringResource(R.string.switch_block_app_volume), settings.blockAppVolume) {
+        val showOpacitySlider = settings.showCollapsedVolumePercentage || settings.showExpandedVolumePercentage
+        val items = buildList<SwitchSetting?> {
+            add(SwitchSetting(stringResource(R.string.switch_disable_auto_thin), !settings.autoThin) { onChange(settings.copy(autoThin = !it)) })
+            add(SwitchSetting(stringResource(R.string.switch_hide_labels), settings.hideLabels) { onChange(settings.copy(hideLabels = it)) })
+            add(SwitchSetting(stringResource(R.string.switch_show_collapsed_volume_percentage), settings.showCollapsedVolumePercentage) { onChange(settings.copy(showCollapsedVolumePercentage = it)) })
+            add(SwitchSetting(stringResource(R.string.switch_show_expanded_volume_percentage), settings.showExpandedVolumePercentage) { onChange(settings.copy(showExpandedVolumePercentage = it)) })
+            if (showOpacitySlider) add(null)
+            add(SwitchSetting(stringResource(R.string.switch_hide_multi_app), settings.hideMultiAppVolume) { onChange(settings.copy(hideMultiAppVolume = it)) })
+            add(SwitchSetting(stringResource(R.string.switch_left_side), settings.leftSide) { onChange(settings.copy(leftSide = it)) })
+            add(SwitchSetting(stringResource(R.string.switch_block_app_volume), settings.blockAppVolume) {
                 onChange(settings.copy(blockAppVolume = it))
                 if (it) Toast.makeText(context, blockAppHint, Toast.LENGTH_LONG).show()
-            },
-        )
+            })
+        }
         SettingsListRows(items) { row ->
-            SettingSwitchRow(row.title, row.checked, row.onCheckedChange)
+            if (row != null) {
+                SettingSwitchRow(row.title, row.checked, row.onCheckedChange)
+            } else {
+                SettingsSlider(
+                    title = stringResource(R.string.slider_volume_percentage_opacity, (pctOpacity * 100f).roundToInt()),
+                    value = pctOpacity,
+                    defaultValue = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
+                    onValueChange = { pctOpacity = it },
+                    onValueChangeFinished = { onChange(settings.copy(volumePercentageOpacity = pctOpacity)) },
+                    onReset = {
+                        pctOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY
+                        onChange(settings.copy(volumePercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY))
+                    },
+                )
+            }
         }
     }
     if (!gameScopeReady) {

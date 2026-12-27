@@ -161,12 +161,44 @@ class PanelSettingsTest {
         assertTrue(restored.lockscreenClockLiquidGlass)
     }
 
-    @Test fun showVolumePercentageDefaultsOffAndSurvivesBackup() {
-        assertFalse(PanelSettings.fromValues(emptyMap<String, Any?>()).showVolumePercentage)
-        val enabled = PanelSettings.fromValues(mapOf("show_volume_percentage" to true))
-        assertTrue(enabled.showVolumePercentage)
-        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(enabled)).getOrThrow()
-        assertTrue(restored.showVolumePercentage)
+    @Test fun volumePercentageSwitchesAndOpacityDefaultAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.showCollapsedVolumePercentage)
+        assertFalse(defaults.showExpandedVolumePercentage)
+        assertEquals(PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY, defaults.volumePercentageOpacity, 0.0001f)
+
+        val legacy = PanelSettings.fromValues(mapOf("show_volume_percentage" to true))
+        assertTrue(legacy.showCollapsedVolumePercentage)
+        assertTrue(legacy.showExpandedVolumePercentage)
+        assertEquals(1f, legacy.volumePercentageOpacity, 0.0001f)
+
+        val legacyJson = PanelSettingsJson.decode("""{"show_volume_percentage":true}""").getOrThrow()
+        assertTrue(legacyJson.showCollapsedVolumePercentage)
+        assertTrue(legacyJson.showExpandedVolumePercentage)
+
+        val custom = PanelSettings.fromValues(
+            mapOf(
+                "show_collapsed_volume_percentage" to true,
+                "show_expanded_volume_percentage" to false,
+                "volume_percentage_opacity" to 1.4f,
+            ),
+        )
+        assertTrue(custom.showCollapsedVolumePercentage)
+        assertFalse(custom.showExpandedVolumePercentage)
+        assertEquals(1f, custom.volumePercentageOpacity, 0.0001f)
+
+        val clampedLow = PanelSettings.fromValues(mapOf("volume_percentage_opacity" to -0.2f))
+        assertEquals(0f, clampedLow.volumePercentageOpacity, 0.0001f)
+
+        val configured = defaults.copy(
+            showCollapsedVolumePercentage = false,
+            showExpandedVolumePercentage = true,
+            volumePercentageOpacity = 0.65f,
+        )
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
+        assertFalse(restored.showCollapsedVolumePercentage)
+        assertTrue(restored.showExpandedVolumePercentage)
+        assertEquals(0.65f, restored.volumePercentageOpacity, 0.0001f)
     }
 
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {

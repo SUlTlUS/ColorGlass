@@ -86,7 +86,9 @@
     <!-- Display switches -->
     <string name="switch_disable_auto_thin">Disable Auto-Thin Animation</string>
     <string name="switch_hide_labels">Hide Volume Labels</string>
-    <string name="switch_show_volume_percentage">Show Volume Percentage</string>
+    <string name="switch_show_collapsed_volume_percentage">Single Bar Volume Percentage</string>
+    <string name="switch_show_expanded_volume_percentage">Expanded Bar Volume Percentage</string>
+    <string name="slider_volume_percentage_opacity">Volume Percentage Opacity · %1$d%%</string>
     <string name="switch_hide_multi_app">Hide Auto Multi-App Volume in Games</string>
     <string name="switch_left_side">Show Volume Bar on Left</string>
     <string name="switch_block_app_volume">Prevent Apps Overriding Volume Bar</string>

@@ -32,4 +32,13 @@ class NativeVolumePercentageTest {
         assertEquals(1f, NativeVolumePercentage.widthVisibilityAlpha(46f * d, d), 0.0001f)
         assertEquals(0f, NativeVolumePercentage.widthVisibilityAlpha(46f * d, 0f), 0.0001f)
     }
+
+    @Test fun effectiveAlphaMultipliesWidthVisibilityAndClampedOpacity() {
+        val d = 3f
+        assertEquals(0f, NativeVolumePercentage.effectiveAlpha(20f * d, d, 0.8f), 0.0001f)
+        assertEquals(0.3f, NativeVolumePercentage.effectiveAlpha(30f * d, d, 0.6f), 0.0001f)
+        assertEquals(0.75f, NativeVolumePercentage.effectiveAlpha(46f * d, d, 0.75f), 0.0001f)
+        assertEquals(1f, NativeVolumePercentage.effectiveAlpha(46f * d, d, 1.5f), 0.0001f)
+        assertEquals(0f, NativeVolumePercentage.effectiveAlpha(46f * d, d, -0.5f), 0.0001f)
+    }
 }

@@ -86,7 +86,9 @@
     <!-- Display switches -->
     <string name="switch_disable_auto_thin">禁用音量条粗细效果</string>
     <string name="switch_hide_labels">隐藏音量名称</string>
-    <string name="switch_show_volume_percentage">显示音量百分比</string>
+    <string name="switch_show_collapsed_volume_percentage">单条音量条显示百分比</string>
+    <string name="switch_show_expanded_volume_percentage">展开音量条显示百分比</string>
+    <string name="slider_volume_percentage_opacity">音量百分比透明度 · %1$d%%</string>
     <string name="switch_hide_multi_app">关闭游戏时的自动多应用音量条</string>
     <string name="switch_left_side">音量条显示在左侧</string>
     <string name="switch_block_app_volume">禁止应用覆盖系统音量条</string>

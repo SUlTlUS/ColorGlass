@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import android.view.ViewGroup
 import kotlin.math.roundToInt
 
 /**
@@ -54,10 +55,37 @@ internal object NativeVolumePercentage {
             .coerceIn(0f, 1f)
     }
 
+    internal fun effectiveAlpha(capsuleWidthPx: Float, density: Float, opacity: Float): Float =
+        widthVisibilityAlpha(capsuleWidthPx, density) * opacity.coerceIn(0f, 1f)
+
+    private fun isExpandedSlider(slider: View): Boolean {
+        val activeRoot = NativePanelLayout.activeRoot
+        var parent = slider.parent
+        var depth = 0
+        while (parent != null && depth < 10) {
+            if (activeRoot != null && parent === activeRoot) return true
+            if (parent is ViewGroup &&
+                parent.javaClass.name.contains("RecyclerView") &&
+                parent.childCount > 1
+            ) {
+                return true
+            }
+            parent = parent.parent
+            depth++
+        }
+        return false
+    }
+
     fun drawAfter(slider: View, canvas: Canvas) {
         if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
         val settings = PanelSettings.read(slider.context)
-        if (!settings.enabled || !settings.showVolumePercentage) return
+        if (!settings.enabled) return
+        val enabled = if (isExpandedSlider(slider)) {
+            settings.showExpandedVolumePercentage
+        } else {
+            settings.showCollapsedVolumePercentage
+        }
+        if (!enabled) return
 
         val max = (Reflect.call(slider, "getMax") as? Int)
             ?: (Reflect.field(slider, "mMax") as? Int)
@@ -71,8 +99,8 @@ internal object NativeVolumePercentage {
         if (tmpRect.isEmpty) return
 
         val density = slider.resources.displayMetrics.density.coerceAtLeast(1f)
-        val visibility = widthVisibilityAlpha(tmpRect.width().toFloat(), density)
-        if (visibility <= 0.02f) return
+        val alpha = effectiveAlpha(tmpRect.width().toFloat(), density, settings.volumePercentageOpacity)
+        if (alpha <= 0.02f) return
 
         val label = "$percent%"
         val maxPillWidth = (tmpRect.width() - 2f * HORIZONTAL_MARGIN_DP * density).coerceAtLeast(0f)
@@ -109,8 +137,8 @@ internal object NativeVolumePercentage {
         val radius = pillHeight * 0.5f
         val baseline = pillRect.centerY() - (fontMetrics.ascent + fontMetrics.descent) * 0.5f
 
-        pillPaint.color = Color.argb((PILL_BG_ALPHA * visibility).roundToInt().coerceIn(0, 255), 0, 0, 0)
-        textPaint.color = Color.argb((TEXT_ALPHA * visibility).roundToInt().coerceIn(0, 255), 255, 255, 255)
+        pillPaint.color = Color.argb((PILL_BG_ALPHA * alpha).roundToInt().coerceIn(0, 255), 0, 0, 0)
+        textPaint.color = Color.argb((TEXT_ALPHA * alpha).roundToInt().coerceIn(0, 255), 255, 255, 255)
 
         val save = canvas.save()
         try {
