@@ -274,6 +274,20 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                     title = stringResource(R.string.shared_shade_backdrop),
                                     onChange = ::saveSettings,
                                 )
+                                Ios27ListSection(title = stringResource(R.string.section_control_center_header)) {
+                                    SettingsListRows(listOf(0, 1)) { idx ->
+                                        when (idx) {
+                                            0 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_hide_control_center_edit_button),
+                                                checked = settings.hideControlCenterEditButton,
+                                            ) { saveSettings(settings.copy(hideControlCenterEditButton = it)) }
+                                            else -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_hide_control_center_settings_button),
+                                                checked = settings.hideControlCenterSettingsButton,
+                                            ) { saveSettings(settings.copy(hideControlCenterSettingsButton = it)) }
+                                        }
+                                    }
+                                }
                                 var ccPctOpacity by remember(settings.controlCenterPercentageOpacity) {
                                     mutableStateOf(settings.controlCenterPercentageOpacity)
                                 }

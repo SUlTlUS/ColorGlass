@@ -1762,6 +1762,57 @@ class SoundbarModule : XposedModule() {
                     }
                 }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center slider percentage hook unavailable", it) }
+            runCatching {
+                val quickEntrance = Class.forName(
+                    "com.oplus.systemui.plugins.qs.quickentrance.OplusQSQuickEntranceComponent",
+                    false,
+                    param.classLoader,
+                )
+                val targetNames = setOf(
+                    "onInit",
+                    "onViewAttached",
+                    "setListening",
+                    "updateResource",
+                    "updateEditRedView",
+                    "onExitEditMode",
+                    "onThemeApplied",
+                    "updateQuickEntranceDrawable",
+                )
+                quickEntrance.declaredMethods.filter {
+                    it.name in targetNames || it.name.startsWith("updateVisibility")
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            chain.thisObject?.let(NativeControlCenterHeader::syncQuickEntrance)
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center header sync failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center quick entrance hook unavailable", it) }
+            runCatching {
+                val qsFooter = Class.forName(
+                    "com.oplus.systemui.qs.OplusQSFooterImpl",
+                    false,
+                    param.classLoader,
+                )
+                val targetNames = setOf(
+                    "onFinishInflate",
+                    "setListening",
+                    "updateEverything",
+                    "updateUi",
+                    "updateActionViews",
+                )
+                qsFooter.declaredMethods.filter { it.name in targetNames }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            (chain.thisObject as? android.view.View)?.let(NativeControlCenterHeader::syncFooter)
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS footer header sync failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS footer hook unavailable", it) }
             val blurDrawable = Class.forName("com.oplusos.systemui.common.blurability.drawable.AutoBlurDrawable", false, param.classLoader)
             blurDrawable.declaredMethods.filter { it.name == "draw" && it.parameterCount == 1 }.forEach { method ->
                 hook(method).intercept { chain ->
