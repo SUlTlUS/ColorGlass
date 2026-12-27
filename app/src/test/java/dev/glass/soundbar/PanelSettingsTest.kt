@@ -205,14 +205,24 @@ class PanelSettingsTest {
         val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
         assertFalse(defaults.showControlCenterVolumePercentage)
         assertFalse(defaults.showControlCenterBrightnessPercentage)
+        assertEquals(PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY, defaults.controlCenterPercentageOpacity, 0.0001f)
+
+        val clampedHigh = PanelSettings.fromValues(mapOf("control_center_percentage_opacity" to 1.4f))
+        assertEquals(1f, clampedHigh.controlCenterPercentageOpacity, 0.0001f)
+        val clampedLow = PanelSettings.fromValues(mapOf("control_center_percentage_opacity" to -0.2f))
+        assertEquals(0f, clampedLow.controlCenterPercentageOpacity, 0.0001f)
 
         val configured = defaults.copy(
+            volumePercentageOpacity = 0.45f,
             showControlCenterVolumePercentage = true,
             showControlCenterBrightnessPercentage = true,
+            controlCenterPercentageOpacity = 0.8f,
         )
         val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
+        assertEquals(0.45f, restored.volumePercentageOpacity, 0.0001f)
         assertTrue(restored.showControlCenterVolumePercentage)
         assertTrue(restored.showControlCenterBrightnessPercentage)
+        assertEquals(0.8f, restored.controlCenterPercentageOpacity, 0.0001f)
     }
 
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {

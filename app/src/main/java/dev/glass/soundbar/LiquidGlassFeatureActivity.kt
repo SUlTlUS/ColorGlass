@@ -240,8 +240,8 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                     title = stringResource(R.string.shared_shade_backdrop),
                                     onChange = ::saveSettings,
                                 )
-                                var ccPctOpacity by remember(settings.volumePercentageOpacity) {
-                                    mutableStateOf(settings.volumePercentageOpacity)
+                                var ccPctOpacity by remember(settings.controlCenterPercentageOpacity) {
+                                    mutableStateOf(settings.controlCenterPercentageOpacity)
                                 }
                                 val showCcOpacitySlider = settings.showControlCenterBrightnessPercentage ||
                                     settings.showControlCenterVolumePercentage
@@ -263,20 +263,20 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                             ) { saveSettings(settings.copy(showControlCenterVolumePercentage = it)) }
                                             else -> SettingsSlider(
                                                 title = stringResource(
-                                                    R.string.slider_volume_percentage_opacity,
+                                                    R.string.slider_control_center_percentage_opacity,
                                                     (ccPctOpacity * 100f).roundToInt(),
                                                 ),
                                                 value = ccPctOpacity,
                                                 defaultValue = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
                                                 onValueChange = { ccPctOpacity = it },
                                                 onValueChangeFinished = {
-                                                    saveSettings(settings.copy(volumePercentageOpacity = ccPctOpacity))
+                                                    saveSettings(settings.copy(controlCenterPercentageOpacity = ccPctOpacity))
                                                 },
                                                 onReset = {
                                                     ccPctOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY
                                                     saveSettings(
                                                         settings.copy(
-                                                            volumePercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
+                                                            controlCenterPercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
                                                         ),
                                                     )
                                                 },

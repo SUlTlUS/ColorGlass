@@ -169,7 +169,7 @@ internal object NativeVolumePercentage {
         resolveControlCenterRect(slider, tmpRect)
         if (tmpRect.isEmpty) return
 
-        drawPill(slider, canvas, tmpRect, percent, settings.volumePercentageOpacity)
+        drawPill(slider, canvas, tmpRect, percent, settings.controlCenterPercentageOpacity)
     }
 
     private fun readPercent(slider: View): Int? {
