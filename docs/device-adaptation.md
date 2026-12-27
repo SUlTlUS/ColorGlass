@@ -46,7 +46,7 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 ### 2. 其余 SystemUI 核心 Hook 类（`SoundbarModule.kt` / `NativeSystemUiGlass.kt`）
 
 - **音量**：`OplusVolumeDialogImpl`、`OplusVolumeDialogView`、`OplusVolumeSeekBar`、`OplusVolumeRow`、`VolumeListAdapter`、`IconAbility`、`VolumeLayoutUtil`、`VolumeItemAnimator`、`OplusVolumeSideAccessoryButton`、`VolumeBlurManager`、`VolumeBlurConfigWriter`、`OplusVolumeBlurDrawableFinder`、`VolumeAnimUtil`
-- **通知 / 模糊 / Scrim / 流体云宿主**：`NotificationBackgroundViewExtImp`、`ViewBlurManager`、`PlatformBlurManagerImpl`、`SeedlingPluginManager`、`ScrimControllerExImp`、`ScrimViewExImp`、`ScrimView`、`OplusCustomRow`、`NotificationSpotLightDelegate`、`NotificationMaterialShadowEdgeUtils`、`NotificationPlatFormBlurParamsManager`
+- **通知 / 模糊 / Scrim / 流体云宿主**：`NotificationBackgroundViewExtImp`、`KeyguardStackingBackgroundControl`、`NotificationStackScrollLayout`、`ViewBlurManager`、`PlatformBlurManagerImpl`、`SeedlingPluginManager`、`ScrimControllerExImp`、`ScrimViewExImp`、`ScrimView`、`OplusCustomRow`、`NotificationSpotLightDelegate`、`NotificationMaterialShadowEdgeUtils`、`NotificationPlatFormBlurParamsManager`
 - **前缀匹配类**：`com.oplus.systemui.statusbar.notification.OplusCloseAll`（实际命中 `OplusCloseAllController` / `OplusCloseAllButton`）、`com.oplus.systemui.separate.OplusQSSimpleHeader` 等
 - **控制中心 / 媒体 / 锁屏**：`QSLottieAnimationView`、`LightStyleStrokeDrawable`、`OplusQsMediaBackgroundDrawable`、`MultiLightDrawable`、`CapsuleBackgroundHelper`、`StrokeView`、`OplusImmersiveBgContainer`、`OplusKeyguardBottomAreaViewBinder`、`CustomOplusKeyguardStyleClock`
 - **底层渲染与通用控件**：`com.oplus.posteffect.drawable.BaseDrawable`、`com.oplus.posteffect.Blur` / `BlurDrawable` / `BlurParam`、`COUIShadowEdgeDrawable`、`COUISpotLightEffectDrawable`、`PasswordDialKeyBlurHolder`

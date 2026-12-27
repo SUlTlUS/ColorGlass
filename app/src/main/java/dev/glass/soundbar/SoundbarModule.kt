@@ -942,8 +942,61 @@ class SoundbarModule : XposedModule() {
                             chain.proceed()
                         }
                     }
+                    notifBgExt.declaredMethods.filter {
+                        it.name == "getStackedNotificationMaskColor" &&
+                            it.parameterCount == 0 &&
+                            it.returnType == Int::class.javaPrimitiveType
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val suppress = runCatching {
+                                NativeSystemUiGlass.shouldSuppressStackedMask(chain.thisObject!!)
+                            }.getOrDefault(false)
+                            if (suppress) 0 else chain.proceed()
+                        }
+                    }
                     ModuleDebugLog.i("GlassSoundbar", "Notification liquid glass hook installed")
                 }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Notification liquid glass hook unavailable", it) }
+                runCatching {
+                    val stackingControlClass = Class.forName(
+                        "com.oplus.systemui.notification.row.stacking.KeyguardStackingBackgroundControl",
+                        false,
+                        param.classLoader,
+                    )
+                    stackingControlClass.declaredMethods.filter {
+                        it.name == "draw" &&
+                            it.parameterCount == 2 &&
+                            it.parameterTypes[0] == android.graphics.Canvas::class.java &&
+                            it.parameterTypes[1] == android.graphics.Rect::class.java
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val suppress = runCatching {
+                                NativeSystemUiGlass.shouldSuppressStackedControl(chain.thisObject!!)
+                            }.getOrDefault(false)
+                            if (suppress) null else chain.proceed()
+                        }
+                    }
+                    ModuleDebugLog.i("GlassSoundbar", "KeyguardStackingBackgroundControl suppress hook installed")
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "KeyguardStackingBackgroundControl hook unavailable", it) }
+                runCatching {
+                    val nsslClass = Class.forName(
+                        "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout",
+                        false,
+                        param.classLoader,
+                    )
+                    nsslClass.declaredMethods.filter {
+                        it.name == "setStatusBarState" &&
+                            it.parameterCount == 1 &&
+                            it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            runCatching {
+                                NativeSystemUiGlass.onStatusBarStateChanged(chain.getArg(0) as Int)
+                            }
+                            chain.proceed()
+                        }
+                    }
+                    ModuleDebugLog.i("GlassSoundbar", "NotificationStackScrollLayout state tracker hook installed")
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "NotificationStackScrollLayout hook unavailable", it) }
                 runCatching {
                     val viewBlurManagerClass = Class.forName(
                         "com.oplus.systemui.notification.blur.ViewBlurManager",

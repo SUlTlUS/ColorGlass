@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.sultlus.colorglass"
         minSdk = 33
         targetSdk = 36
-        versionCode = 91
-        versionName = "3.0.2"
+        versionCode = 92
+        versionName = "3.0.3"
     }
     if (hasReleaseSigning) {
         signingConfigs {
