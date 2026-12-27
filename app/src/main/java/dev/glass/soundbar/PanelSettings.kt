@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import io.github.libxposed.service.XposedService
@@ -20,6 +21,7 @@ import io.github.libxposed.service.XposedServiceHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class MaterialStyle(val key: String, val title: String) {
@@ -626,58 +628,124 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
         val systemFramework: Boolean,
         val gameSpace: Boolean,
         val launcher: Boolean = false,
-    )
+        val connecting: Boolean = false,
+    ) {
+        val isReady: Boolean get() = connected && systemUi && systemFramework
+    }
+
+    private const val CONNECT_GRACE_MS = 1_900L
 
     @Volatile private var service: XposedService? = null
+    @Volatile private var connectStartedAtMs = 0L
+    @Volatile private var serviceDied = false
+    @Volatile private var lastSnapshot = disconnectedSnapshot(connecting = false)
+    private val snapshotListeners = CopyOnWriteArrayList<(ScopeSnapshot) -> Unit>()
     private val scopeRequestPending = AtomicBoolean(false)
     private val requiredScopes = listOf("com.android.systemui", "system")
     private lateinit var appContext: Context
 
+    internal fun disconnectedSnapshot(connecting: Boolean): ScopeSnapshot = ScopeSnapshot(
+        connected = false,
+        systemUi = false,
+        systemFramework = false,
+        gameSpace = false,
+        launcher = false,
+        connecting = connecting,
+    )
+
+    internal fun snapshotFromScopes(scopes: Collection<String>): ScopeSnapshot = ScopeSnapshot(
+        connected = true,
+        systemUi = scopes.contains("com.android.systemui"),
+        systemFramework = scopes.contains("system"),
+        gameSpace = scopes.contains(GameMultiAppVolume.packageName),
+        launcher = scopes.contains("com.android.launcher"),
+        connecting = false,
+    )
+
+    private fun isWithinConnectGrace(): Boolean {
+        val started = connectStartedAtMs
+        return started > 0L && !serviceDied && SystemClock.uptimeMillis() - started < CONNECT_GRACE_MS
+    }
+
+    private fun publishSnapshot(next: ScopeSnapshot): ScopeSnapshot {
+        val changed = lastSnapshot != next
+        lastSnapshot = next
+        if (changed) {
+            snapshotListeners.forEach { listener -> runCatching { listener(next) } }
+        }
+        return next
+    }
+
+    fun addSnapshotListener(listener: (ScopeSnapshot) -> Unit) {
+        snapshotListeners.addIfAbsent(listener)
+    }
+
+    fun removeSnapshotListener(listener: (ScopeSnapshot) -> Unit) {
+        snapshotListeners.remove(listener)
+    }
+
     fun connectToManager(context: Context) {
         appContext = context.applicationContext
+        connectStartedAtMs = SystemClock.uptimeMillis()
+        serviceDied = false
+        publishSnapshot(disconnectedSnapshot(connecting = true))
         XposedServiceHelper.registerListener(this)
     }
 
     override fun onServiceBind(service: XposedService) {
         this.service = service
+        serviceDied = false
+        val snapshot = refreshSnapshot()
+        Log.i("GlassSoundbar", "LSPosed manager connected; ready=${snapshot.isReady} scopes=${formatSnapshot(snapshot)}")
         publish(PanelSettings.local(appContext))
-        Log.i("GlassSoundbar", "LSPosed manager connected; scopes=${scopeSummary()}")
     }
 
     override fun onServiceDied(service: XposedService) {
         if (this.service === service) {
             this.service = null
+            serviceDied = true
             scopeRequestPending.set(false)
+            publishSnapshot(disconnectedSnapshot(connecting = false))
             Log.w("GlassSoundbar", "LSPosed manager service disconnected")
         }
     }
 
-    fun isReady(): Boolean = runCatching { service?.scope?.containsAll(requiredScopes) == true }
-        .onFailure { Log.w("GlassSoundbar", "LSPosed activation query failed", it) }
-        .getOrDefault(false)
+    fun cachedSnapshot(): ScopeSnapshot {
+        val current = lastSnapshot
+        if (current.connected) return current
+        val connecting = isWithinConnectGrace()
+        return if (current.connecting == connecting) current else current.copy(connecting = connecting)
+    }
+
+    fun refreshSnapshot(): ScopeSnapshot {
+        val manager = service
+            ?: return publishSnapshot(disconnectedSnapshot(connecting = isWithinConnectGrace()))
+        val scopes = try {
+            manager.scope
+        } catch (t: Throwable) {
+            Log.w("GlassSoundbar", "LSPosed activation query failed", t)
+            // Keep the last connected state on transient IPC errors; onServiceDied clears dead binders.
+            val current = lastSnapshot
+            if (current.connected && service === manager) return current
+            return publishSnapshot(disconnectedSnapshot(connecting = isWithinConnectGrace()))
+        }
+        if (service !== manager) {
+            return publishSnapshot(disconnectedSnapshot(connecting = isWithinConnectGrace()))
+        }
+        return publishSnapshot(snapshotFromScopes(scopes))
+    }
+
+    fun isReady(): Boolean = cachedSnapshot().isReady
 
     fun requestScope(context: Context, onResult: (String?) -> Unit) {
         requestScopes(context, requiredScopes, onResult)
     }
 
-    fun hasGameScope(): Boolean = runCatching {
-        service?.scope?.contains(GameMultiAppVolume.packageName) == true
-    }.getOrDefault(false)
+    fun hasGameScope(): Boolean = cachedSnapshot().gameSpace
 
-    fun hasLauncherScope(): Boolean = runCatching {
-        service?.scope?.contains("com.android.launcher") == true
-    }.getOrDefault(false)
+    fun hasLauncherScope(): Boolean = cachedSnapshot().launcher
 
-    fun scopeSnapshot(): ScopeSnapshot = runCatching {
-        val scopes = service?.scope
-        ScopeSnapshot(
-            connected = scopes != null,
-            systemUi = scopes?.contains("com.android.systemui") == true,
-            systemFramework = scopes?.contains("system") == true,
-            gameSpace = scopes?.contains(GameMultiAppVolume.packageName) == true,
-            launcher = scopes?.contains("com.android.launcher") == true,
-        )
-    }.getOrDefault(ScopeSnapshot(connected = false, systemUi = false, systemFramework = false, gameSpace = false, launcher = false))
+    fun scopeSnapshot(): ScopeSnapshot = cachedSnapshot()
 
     fun requestGameScope(context: Context, onResult: (String?) -> Unit) {
         requestScopes(context, requiredScopes + GameMultiAppVolume.packageName + "com.android.launcher", onResult)
@@ -694,7 +762,17 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
             manager.requestScope(scopes, object : XposedService.OnScopeEventListener {
                 override fun onScopeRequestApproved(scope: List<String>) {
                     scopeRequestPending.set(false)
-                    if (manager.scope.containsAll(scopes)) onResult(null) else {
+                    val latest = refreshSnapshot()
+                    val allApproved = latest.connected && scopes.all { target ->
+                        when (target) {
+                            "com.android.systemui" -> latest.systemUi
+                            "system" -> latest.systemFramework
+                            GameMultiAppVolume.packageName -> latest.gameSpace
+                            "com.android.launcher" -> latest.launcher
+                            else -> scope.contains(target)
+                        }
+                    }
+                    if (allApproved) onResult(null) else {
                         onResult("请在 LSPosed 管理器中确认所需作用域；隐藏游戏音量条还需勾选游戏助手")
                         openManager(context, onResult)
                     }
@@ -710,6 +788,13 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
             onResult("作用域请求失败")
         }
     }
+
+    private fun formatSnapshot(snapshot: ScopeSnapshot): String = buildList {
+        if (snapshot.systemUi) add("com.android.systemui")
+        if (snapshot.systemFramework) add("system")
+        if (snapshot.gameSpace) add(GameMultiAppVolume.packageName)
+        if (snapshot.launcher) add("com.android.launcher")
+    }.joinToString().ifEmpty { "none" }
 
     private fun openManager(context: Context, onResult: (String?) -> Unit) {
         runCatching {
@@ -734,7 +819,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
         }
     }
 
-    fun scopeSummary(): String = service?.scope?.sorted()?.joinToString() ?: "manager unavailable"
+    fun scopeSummary(): String = runCatching { service?.scope?.sorted()?.joinToString() }.getOrNull() ?: "manager unavailable"
 
     fun publish(settings: PanelSettings) {
         val manager = service ?: return
@@ -744,14 +829,15 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
 
     fun requestScopeRestart(onResult: (Boolean) -> Unit = {}) {
         Thread {
+            val snapshot = refreshSnapshot()
             val ok = runCatching {
                 val root = ProcessBuilder("su").redirectErrorStream(true).start()
                 root.outputStream.bufferedWriter().use { writer ->
                     writer.write("killall com.android.systemui\n")
-                    if (hasGameScope()) {
+                    if (snapshot.gameSpace) {
                         writer.write("killall com.oplus.games\n")
                     }
-                    if (hasLauncherScope()) {
+                    if (snapshot.launcher) {
                         writer.write("killall com.android.launcher\n")
                     }
                     writer.write("exit\n")

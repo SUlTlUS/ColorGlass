@@ -28,10 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +56,10 @@ import dev.liquidglass.ios27.Ios27ListSection
 import dev.liquidglass.ios27.Ios27Tokens
 import dev.liquidglass.ios27.LocalIos27ListTypography
 import dev.liquidglass.ios27.LocalIos27PageColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun featureLiquidGlassDetail(settings: PanelSettings, feature: LiquidGlassFeature): String {
@@ -180,34 +185,68 @@ internal fun HomeTabContent(
         val colors = LocalIos27PageColors.current
         SettingsListRows(HomeStatusSectionRow.entries) { row ->
             when (row) {
-                HomeStatusSectionRow.STATUS -> Ios27ListRow(
-                    title = stringResource(R.string.row_lsposed),
-                    onClick = if (active) null else onRequestScope,
-                    disclosure = !active,
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) ScopeReadyColor else ScopeWarningColor),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(if (active) R.string.status_ready else R.string.status_inactive),
-                                color = if (active) colors.secondaryLabel else ScopeWarningColor,
-                                style = Ios27Tokens.Type.Body,
-                            )
+                HomeStatusSectionRow.STATUS -> {
+                    val statusTextRes: Int
+                    val dotColor: Color
+                    val textColor: Color
+                    val clickable: Boolean
+                    when {
+                        active -> {
+                            statusTextRes = R.string.status_ready
+                            dotColor = ScopeReadyColor
+                            textColor = colors.secondaryLabel
+                            clickable = false
                         }
-                    },
-                )
+                        !scopeSnapshot.connected && scopeSnapshot.connecting -> {
+                            statusTextRes = R.string.status_connecting
+                            dotColor = colors.secondaryLabel
+                            textColor = colors.secondaryLabel
+                            clickable = false
+                        }
+                        !scopeSnapshot.connected -> {
+                            statusTextRes = R.string.status_disconnected
+                            dotColor = ScopeWarningColor
+                            textColor = ScopeWarningColor
+                            clickable = true
+                        }
+                        else -> {
+                            statusTextRes = R.string.status_missing_scope
+                            dotColor = ScopeWarningColor
+                            textColor = ScopeWarningColor
+                            clickable = true
+                        }
+                    }
+                    Ios27ListRow(
+                        title = stringResource(R.string.row_lsposed),
+                        onClick = if (clickable) onRequestScope else null,
+                        disclosure = clickable,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(statusTextRes),
+                                    color = textColor,
+                                    style = Ios27Tokens.Type.Body,
+                                )
+                            }
+                        },
+                    )
+                }
                 HomeStatusSectionRow.SCOPES -> {
                     if (!scopeSnapshot.connected) {
                         Ios27ListRow(
                             title = stringResource(R.string.row_scope_details),
-                            detail = stringResource(R.string.scope_disconnected),
-                            onClick = onRequestScope,
-                            disclosure = true,
+                            detail = stringResource(
+                                if (scopeSnapshot.connecting) R.string.status_connecting else R.string.scope_disconnected,
+                            ),
+                            onClick = if (scopeSnapshot.connecting) null else onRequestScope,
+                            disclosure = !scopeSnapshot.connecting,
                         )
                     } else {
                         HomeScopeStatusRow(
@@ -748,13 +787,23 @@ private fun AppearanceSection(
     onChange: (PanelSettings) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val blockAppHint = stringResource(R.string.toast_block_app_volume_hint)
-    var gameScopeReady by remember { mutableStateOf(ActivationStatus.hasGameScope()) }
+    var gameScopeReady by remember { mutableStateOf(ActivationStatus.cachedSnapshot().gameSpace) }
+    DisposableEffect(Unit) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val listener: (ActivationStatus.ScopeSnapshot) -> Unit = { snapshot ->
+            mainHandler.post { gameScopeReady = snapshot.gameSpace }
+        }
+        ActivationStatus.addSnapshotListener(listener)
+        gameScopeReady = ActivationStatus.cachedSnapshot().gameSpace
+        onDispose { ActivationStatus.removeSnapshotListener(listener) }
+    }
     LaunchedEffect(gameScopeReady, lifecycle) {
         if (gameScopeReady) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (!gameScopeReady) {
-                gameScopeReady = ActivationStatus.hasGameScope()
+                gameScopeReady = withContext(Dispatchers.IO) { ActivationStatus.refreshSnapshot().gameSpace }
                 if (gameScopeReady) break
                 delay(2_000L)
             }
@@ -782,8 +831,8 @@ private fun AppearanceSection(
                 detail = stringResource(R.string.detail_grant_game_scope),
                 onClick = {
                     ActivationStatus.requestGameScope(context) { error ->
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            gameScopeReady = ActivationStatus.hasGameScope()
+                        scope.launch {
+                            gameScopeReady = withContext(Dispatchers.IO) { ActivationStatus.refreshSnapshot().gameSpace }
                             if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                         }
                     }

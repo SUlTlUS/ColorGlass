@@ -96,8 +96,7 @@ private enum class MainPopupTarget { SETTINGS_MATERIAL, HOOK_MATERIAL, HOOK_FPS 
 private fun ActivationPage(activity: MainActivity) {
     val context: Context = activity
     val dark = isSystemInDarkTheme()
-    var active by remember { mutableStateOf(ActivationStatus.isReady()) }
-    var scopeSnapshot by remember { mutableStateOf(ActivationStatus.scopeSnapshot()) }
+    var scopeSnapshot by remember { mutableStateOf(ActivationStatus.cachedSnapshot()) }
     var settings by remember { mutableStateOf(PanelSettings.local(context)) }
     var appGlassSettings by remember { mutableStateOf(AppAppearance.glassSettings(context)) }
     var launcherVisible by remember { mutableStateOf(LauncherIcon.isVisible(context)) }
@@ -141,11 +140,17 @@ private fun ActivationPage(activity: MainActivity) {
     DisposableEffect(Unit) {
         val listener: () -> Unit = { settings = PanelSettings.local(context) }
         val appGlassListener: () -> Unit = { appGlassSettings = AppAppearance.glassSettings(context) }
+        val scopeListener: (ActivationStatus.ScopeSnapshot) -> Unit = { snapshot ->
+            activity.runOnUiThread { scopeSnapshot = snapshot }
+        }
         PanelSettings.addLocalListener(listener)
         AppAppearance.addGlassListener(appGlassListener)
+        ActivationStatus.addSnapshotListener(scopeListener)
+        scopeSnapshot = ActivationStatus.cachedSnapshot()
         onDispose {
             PanelSettings.removeLocalListener(listener)
             AppAppearance.removeGlassListener(appGlassListener)
+            ActivationStatus.removeSnapshotListener(scopeListener)
         }
     }
 
@@ -223,9 +228,8 @@ private fun ActivationPage(activity: MainActivity) {
             settings = PanelSettings.local(context)
             appGlassSettings = AppAppearance.glassSettings(context)
             while (true) {
-                active = ActivationStatus.isReady()
-                scopeSnapshot = ActivationStatus.scopeSnapshot()
-                logSizeBytes = PanelSettings.debugLogSizeBytes(context)
+                scopeSnapshot = withContext(Dispatchers.IO) { ActivationStatus.refreshSnapshot() }
+                logSizeBytes = withContext(Dispatchers.IO) { PanelSettings.debugLogSizeBytes(context) }
                 delay(2_000L)
             }
         }
@@ -448,13 +452,12 @@ private fun ActivationPage(activity: MainActivity) {
                     Ios27PageHeader(stringResource(SettingsTab.entries[page].titleRes), compact = false)
                     when (page) {
                         0 -> HomeTabContent(
-                            active = active,
+                            active = scopeSnapshot.isReady,
                             scopeSnapshot = scopeSnapshot,
                             onRequestScope = {
                                 ActivationStatus.requestGameScope(context) { error ->
-                                    activity.runOnUiThread {
-                                        active = ActivationStatus.isReady()
-                                        scopeSnapshot = ActivationStatus.scopeSnapshot()
+                                    scope.launch {
+                                        scopeSnapshot = withContext(Dispatchers.IO) { ActivationStatus.refreshSnapshot() }
                                         if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                                     }
                                 }
