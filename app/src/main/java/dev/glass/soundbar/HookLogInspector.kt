@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,17 +61,17 @@ internal fun HookLogInspector(
     onLevelSelected: (Int) -> Unit,
 ) {
     val colors = LocalIos27PageColors.current
-    SettingsInspector("Hook 日志级别", visible, dark, backdrop, onDismiss) {
+    SettingsInspector(stringResource(R.string.row_hook_log_level), visible, dark, backdrop, onDismiss) {
         Ios27ListSection {
             SettingsListRows(HookLogLevel.entries) { level ->
                 val checked = HookLogLevel.fromPriority(priority) == level
                 Ios27ListRow(
-                    title = level.title,
+                    title = stringResource(level.titleRes),
                     modifier = Modifier.semantics { selected = checked },
                     disclosure = false,
                     onClick = { onLevelSelected(level.priority) },
                     trailing = {
-                        if (checked) Icon(Icons.Rounded.Check, "已选择", tint = colors.accent, modifier = Modifier.size(22.dp))
+                        if (checked) Icon(Icons.Rounded.Check, stringResource(R.string.cd_selected), tint = colors.accent, modifier = Modifier.size(22.dp))
                     },
                 )
             }
@@ -91,6 +92,7 @@ internal fun SettingsInspector(
     val glass = LocalSettingsAppearance.current.liquidGlass
     val native = LocalSettingsAppearance.current.native != null
     val sheetBackdrop = rememberLayerBackdrop()
+    val doneLabel = stringResource(R.string.cd_done)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         LiquidDialogLayer(
             visible = visible,
@@ -138,7 +140,7 @@ internal fun SettingsInspector(
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = 16.dp).size(44.dp)
                         .clip(CircleShape).background(colors.accent).clickable(onClick = onDismiss)
-                        .semantics { contentDescription = "完成" },
+                        .semantics { contentDescription = doneLabel },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -151,7 +153,7 @@ internal fun SettingsInspector(
                     onClick = onDismiss,
                     backdrop = buttonBackdrop,
                     modifier = Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = 16.dp).size(44.dp)
-                        .semantics { contentDescription = "完成" },
+                        .semantics { contentDescription = doneLabel },
                     tint = colors.accent,
                     style = buttonStyle,
                     height = 44.dp,

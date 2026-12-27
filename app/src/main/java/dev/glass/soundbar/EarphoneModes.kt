@@ -10,13 +10,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import androidx.annotation.StringRes
 import org.json.JSONArray
 
-internal enum class EarphoneMode(val code: Int, val bit: Int, val title: String) {
-    OFF(1, 1, "关闭"),
-    ANC(5, 2, "降噪"),
-    ADAPTIVE(10, 4, "自适应"),
-    TRANSPARENCY(2, 8, "通透");
+internal enum class EarphoneMode(val code: Int, val bit: Int, @param:StringRes val titleRes: Int) {
+    OFF(1, 1, R.string.headset_mode_off),
+    ANC(5, 2, R.string.headset_mode_anc),
+    ADAPTIVE(10, 4, R.string.headset_mode_adaptive),
+    TRANSPARENCY(2, 8, R.string.headset_mode_transparency);
 }
 
 /** Same provider contract as ColorOS EarphoneController/NoiseReductionDetailTile.
@@ -34,7 +35,7 @@ internal class EarphoneModes(context: Context, private val changed: (State?) -> 
             if (modes.isEmpty()) return null
             return modes[(modes.indexOf(mode) + 1) % modes.size].takeIf { it != mode }
         }
-        val title: String get() = title(mode)
+        @get:StringRes val titleRes: Int get() = modeTitleRes(mode)
         val icon: String get() = when (mode) {
             5 -> "qs_detail_tile_noise_reduction_open"
             10 -> "qs_detail_tile_noise_reduction_adaptive"
@@ -51,13 +52,9 @@ internal class EarphoneModes(context: Context, private val changed: (State?) -> 
         }
         // Exact order/values used by NoiseReductionDetailTile.getNextNoiseReductionMode.
         private val order = listOf(1, 5, 10, 2)
-        fun title(mode: Int): String = when (mode) {
-            1 -> "关闭"
-            5 -> "降噪"
-            10 -> "自适应"
-            2 -> "通透"
-            else -> "降噪关闭"
-        }
+        @StringRes
+        fun modeTitleRes(mode: Int): Int =
+            EarphoneMode.entries.firstOrNull { it.code == mode }?.titleRes ?: R.string.headset_mode_unavailable
     }
 
     private val resolver = context.contentResolver
@@ -130,7 +127,8 @@ internal class EarphoneModes(context: Context, private val changed: (State?) -> 
                             if (wear == 3 || ((wear == 1 || wear == 2) && oneEar == 0)) {
                                 main.post {
                                     if (running && token == generation) android.widget.Toast.makeText(
-                                        contextForToast, "请佩戴双耳后切换降噪模式", android.widget.Toast.LENGTH_SHORT
+                                        contextForToast,
+                                        ModuleStrings.get(contextForToast, R.string.headset_wear_both_hint), android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }
                                 return@post

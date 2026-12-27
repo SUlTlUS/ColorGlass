@@ -862,19 +862,19 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
                         }
                     }
                     if (allApproved) onResult(null) else {
-                        onResult("请在 LSPosed 管理器中确认所需作用域；隐藏游戏音量条还需勾选游戏助手")
+                        onResult(context.getString(R.string.scope_request_confirm_hint))
                         openManager(context, onResult)
                     }
                 }
                 override fun onScopeRequestFailed(message: String) {
                     scopeRequestPending.set(false)
-                    onResult("作用域请求失败：$message")
+                    onResult(context.getString(R.string.scope_request_failed_reason, message))
                 }
             })
         }.onFailure {
             scopeRequestPending.set(false)
             Log.e("GlassSoundbar", "LSPosed scope request failed", it)
-            onResult("作用域请求失败")
+            onResult(context.getString(R.string.scope_request_failed))
         }
     }
 
@@ -904,7 +904,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
             onResult(null)
         }.onFailure {
             Log.e("GlassSoundbar", "Unable to open LSPosed module scope", it)
-            onResult("无法打开 LSPosed，请在管理器中启用模块并确认作用域")
+            onResult(context.getString(R.string.lsposed_open_failed))
         }
     }
 
@@ -969,7 +969,7 @@ class SettingsProvider : ContentProvider() {
                 "Exported at: $exportedAt\n" +
                 "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n" +
                 "System: Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}); ${android.os.Build.DISPLAY}\n" +
-                "Configured hook log level: ${HookLogLevel.fromPriority(settings.hookLogLevel).title}\n" +
+                "Configured hook log level: ${HookLogLevel.fromPriority(settings.hookLogLevel).name}\n" +
                 "LSPosed configured scopes: ${ActivationStatus.scopeSummary()}\n" +
                 "Active configuration: ${settings.diagnosticSummary()}\n" +
                 "Each [v... proc=... pid=...] tag identifies the code loaded in the logging process.\n" +

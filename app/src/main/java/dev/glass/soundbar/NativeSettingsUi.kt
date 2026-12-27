@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -106,10 +107,10 @@ internal fun SettingsAppearanceHost(activity: ComponentActivity, content: @Compo
                         } else {
                             Column(Modifier.fillMaxSize().background(colors.page).safeDrawingPadding().padding(16.dp)) {
                                 Text(
-                                    "无法调用 ColorOS 17 原组件：\n${ColorOs17SettingsComponents.failure(failure)}",
+                                    stringResource(R.string.native_components_failed, ColorOs17SettingsComponents.failure(failure).toString()),
                                     color = colors.label,
                                 )
-                                Ios27ListRow("使用液态玻璃", onClick = { changeMaterial(MaterialStyle.IOS_27) })
+                                Ios27ListRow(stringResource(R.string.native_use_liquid_glass), onClick = { changeMaterial(MaterialStyle.IOS_27) })
                             }
                         }
                     }
@@ -155,7 +156,9 @@ private fun FrameLayout.showNativeFailure(error: Throwable) {
     tag = null
     removeAllViews()
     addView(TextView(context).apply {
-        text = "原组件不可用：${ColorOs17SettingsComponents.failure(error)}"
+        text = context.getString(
+            R.string.native_component_unavailable, ColorOs17SettingsComponents.failure(error).toString(),
+        )
     })
 }
 

@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ColorGlass</string>
+
+    <!-- Bottom tabs -->
+    <string name="tab_home">Trang chủ</string>
+    <string name="tab_home_title">Trang chủ</string>
+    <string name="tab_panel">Tính năng</string>
+    <string name="tab_panel_title">Tính năng</string>
+    <string name="volume_panel_title">Bảng âm lượng</string>
+    <string name="tab_shortcuts">Lối tắt</string>
+    <string name="tab_shortcuts_title">Nút lối tắt</string>
+    <string name="tab_settings">Cài đặt</string>
+    <string name="tab_settings_title">Cài đặt</string>
+    <string name="action_restart_scope">Khởi động lại phạm vi</string>
+
+    <!-- Sections -->
+    <string name="section_material">Chất liệu</string>
+    <string name="section_systemui_liquid_glass">Kính lỏng</string>
+    <string name="section_liquid_glass_switches">Công tắc</string>
+    <string name="section_liquid_glass_params">Điều chỉnh thông số</string>
+    <string name="shade_backdrop_page_title">Thông báo và Trung tâm điều khiển</string>
+    <string name="notification_liquid_glass_title">Thông báo hệ thống</string>
+    <string name="heads_up_liquid_glass_title">Thông báo nổi</string>
+    <string name="test_heads_up_action">Gửi thông báo nổi thử nghiệm</string>
+    <string name="test_heads_up_notif_channel">Thử thông báo nổi</string>
+    <string name="test_heads_up_notif_title">Thử thông báo nổi kính lỏng</string>
+    <string name="test_heads_up_notif_body">Xem trước hiệu ứng kính lỏng của thông báo nổi. Chạm để xóa.</string>
+    <string name="test_heads_up_permission_denied">Vui lòng cấp quyền thông báo trước khi gửi thử</string>
+    <string name="fluid_cloud_liquid_glass_title">Fluid Cloud mở rộng</string>
+    <string name="fluid_cloud_top_gradient_title">Dải chuyển màu đen phía trên Fluid Cloud</string>
+    <string name="control_center_liquid_glass_title">Trung tâm điều khiển</string>
+    <string name="switch_control_center_top_buttons_glass">Hiệu ứng kính cho nút phía trên</string>
+    <string name="switch_control_center_sliders_and_devices_glass">Thanh độ sáng, âm lượng và thẻ thiết bị</string>
+    <string name="switch_control_center_secondary_pages_glass">Trang phụ (chi tiết và bảng phương tiện)</string>
+    <string name="section_control_center_header">Nút phía trên</string>
+    <string name="switch_hide_control_center_edit_button">Ẩn nút chỉnh sửa ở góc trên bên phải</string>
+    <string name="switch_hide_control_center_settings_button">Ẩn nút cài đặt ở góc trên bên phải</string>
+    <string name="section_control_center_sliders">Thanh trượt và phần trăm</string>
+    <string name="switch_control_center_brightness_percentage">Hiện phần trăm độ sáng</string>
+    <string name="switch_control_center_volume_percentage">Hiện phần trăm âm lượng</string>
+    <string name="slider_control_center_percentage_opacity">Độ mờ đục của phần trăm · %1$d%%</string>
+    <string name="row_control_center_percentage_color">Màu phần trăm trên thanh trượt</string>
+    <string name="slider_control_center_opacity">Độ mờ đục của thanh trượt · %1$d%%</string>
+    <string name="percentage_color_default_white">Trắng mặc định</string>
+    <string name="percentage_color_reset">Khôi phục màu trắng mặc định</string>
+    <string name="lockscreen_liquid_glass_title">Màn hình khóa</string>
+    <string name="lockscreen_clock_liquid_glass_title">Đồng hồ màn hình khóa</string>
+    <string name="shade_glass_white_veil_title">Nền kính trắng trong mờ</string>
+    <string name="glass_corner_radius_title">Bán kính góc thống nhất</string>
+    <string name="glass_corner_radius_value">Bán kính góc thống nhất · %1$d dp</string>
+    <string name="shade_overlay_tone_title">Sắc độ lớp phủ nền</string>
+    <string name="shade_overlay_opacity_title">Độ mờ đục lớp phủ nền</string>
+    <string name="shade_blur_scale_title">Mức làm mờ nền</string>
+    <string name="shared_shade_backdrop">Nền chung cho thông báo và Trung tâm điều khiển</string>
+    <string name="section_adjustments">Điều chỉnh</string>
+    <string name="section_display">Hiển thị</string>
+    <string name="section_game_volume">Thanh âm lượng trong game</string>
+    <string name="section_shortcuts">Nút lối tắt</string>
+    <string name="section_headset_modes">Chuyển chế độ tai nghe</string>
+    <string name="section_module">Mô-đun</string>
+    <string name="section_interface">Giao diện</string>
+    <string name="section_config">Cấu hình</string>
+    <string name="section_logs">Nhật ký</string>
+    <string name="section_support">Hỗ trợ</string>
+    <string name="section_about">Giới thiệu</string>
+
+    <!-- Material & Adjustments -->
+    <string name="row_material">Chất liệu</string>
+    <string name="row_glass_blur_fps">Tần số lấy mẫu</string>
+    <string name="blur_fps_static">Tĩnh</string>
+    <string name="blur_fps_30">30 Hz</string>
+    <string name="blur_fps_60">60 Hz</string>
+    <string name="blur_fps_120">120 Hz</string>
+    <string name="row_tone">Màu nền</string>
+    <string name="row_dispersion">Tán sắc</string>
+    <string name="row_border_highlight">Viền sáng</string>
+    <string name="row_radius">Bo góc</string>
+    <string name="row_length">Độ dài</string>
+    <string name="row_position">Vị trí dọc</string>
+
+    <string name="tone_off">Đã tắt</string>
+    <string name="tone_slider_only">Chỉ thanh âm lượng</string>
+    <string name="tone_panel_only">Chỉ bảng</string>
+    <string name="mode_liquid_glass">Kính lỏng</string>
+    <string name="mode_native_material">Chất liệu gốc</string>
+    <string name="tone_section_panel">Bảng · %1$s</string>
+    <string name="tone_section_slider">Thanh âm lượng và nút lối tắt · %1$s</string>
+    <string name="row_enable_tint">Bật màu nền</string>
+    <string name="slider_opacity">Độ mờ đục</string>
+    <string name="slider_light_mode">Chế độ sáng</string>
+    <string name="slider_dark_mode">Chế độ tối</string>
+    <string name="slider_panel_radius">Bo góc bảng</string>
+    <string name="slider_volume_length">Độ dài thanh âm lượng</string>
+    <string name="slider_portrait_position">Vị trí khi màn hình dọc</string>
+    <string name="slider_landscape_position">Vị trí khi màn hình ngang</string>
+    <string name="slider_default">Mặc định</string>
+    <string name="slider_reset">Đặt lại</string>
+
+    <!-- Display switches -->
+    <string name="switch_disable_auto_thin">Tắt hiệu ứng dày mỏng của thanh âm lượng</string>
+    <string name="switch_hide_labels">Ẩn tên âm lượng</string>
+    <string name="switch_show_collapsed_volume_percentage">Hiện phần trăm trên thanh âm lượng đơn</string>
+    <string name="switch_show_expanded_volume_percentage">Hiện phần trăm trên thanh âm lượng mở rộng</string>
+    <string name="slider_volume_percentage_opacity">Độ mờ đục phần trăm âm lượng · %1$d%%</string>
+    <string name="row_volume_percentage_color">Màu phần trăm âm lượng</string>
+    <string name="switch_hide_multi_app">Tắt thanh âm lượng nhiều ứng dụng tự động khi chơi game</string>
+    <string name="switch_left_side">Hiện thanh âm lượng ở bên trái</string>
+    <string name="switch_block_app_volume">Chặn ứng dụng thay thế thanh âm lượng hệ thống</string>
+    <string name="toast_block_app_volume_hint">Lần đầu sử dụng, hãy chọn khung hệ thống (system) trong LSPosed rồi khởi động lại điện thoại</string>
+    <string name="row_grant_game_scope">Cấp phạm vi Trợ lý trò chơi</string>
+    <string name="detail_grant_game_scope">Cần cấp để áp dụng hiệu ứng mô-đun cho thanh âm lượng trong game và ẩn thanh âm lượng nhiều ứng dụng tự động</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcut_ringer">Chế độ chuông</string>
+    <string name="shortcut_dnd">Không làm phiền</string>
+    <string name="shortcut_headset">Chế độ tai nghe</string>
+    <string name="cd_selected">Đã chọn</string>
+    <string name="cd_done">Xong</string>
+
+    <!-- Module & Scope -->
+    <string name="row_enable_module">Bật mô-đun</string>
+    <string name="row_lsposed">LSPosed</string>
+    <string name="status_ready">Đã sẵn sàng</string>
+    <string name="status_connecting">Đang kết nối…</string>
+    <string name="status_disconnected">Chưa kết nối</string>
+    <string name="status_missing_scope">Thiếu phạm vi</string>
+    <string name="status_inactive">Chưa kích hoạt</string>
+    <string name="row_scope_details">Trạng thái phạm vi</string>
+    <string name="scope_systemui">Giao diện hệ thống</string>
+    <string name="scope_system">Khung hệ thống</string>
+    <string name="scope_games">Trợ lý trò chơi</string>
+    <string name="scope_disconnected">Chưa kết nối trình quản lý</string>
+    <string name="row_show_launcher_icon">Hiện biểu tượng trên màn hình chính</string>
+
+    <!-- Config backup / reset -->
+    <string name="row_export_config">Xuất cấu hình</string>
+    <string name="row_import_config">Nhập cấu hình</string>
+    <string name="row_reset_all">Khôi phục toàn bộ cài đặt mặc định</string>
+    <string name="toast_config_exported">Đã xuất cấu hình</string>
+    <string name="toast_config_export_failed">Không thể xuất cấu hình</string>
+    <string name="toast_config_imported">Đã nhập cấu hình</string>
+    <string name="toast_config_import_failed">Nhập cấu hình thất bại: định dạng tệp không hợp lệ</string>
+    <string name="toast_config_reset">Đã khôi phục cài đặt mặc định</string>
+
+    <!-- Logs -->
+    <string name="row_hook_log_level">Mức nhật ký Hook</string>
+    <string name="row_export_log">Xuất nhật ký</string>
+    <string name="row_clear_log">Xóa nhật ký</string>
+    <string name="log_empty">Không có nhật ký</string>
+    <string name="toast_log_saved">Đã lưu nhật ký</string>
+    <string name="toast_log_save_failed">Không thể lưu nhật ký</string>
+    <string name="toast_log_cleared">Đã xóa nhật ký</string>
+    <string name="toast_log_clear_failed">Không thể xóa nhật ký</string>
+
+    <!-- Support & About -->
+    <string name="row_sponsor">Ủng hộ</string>
+    <string name="about_module_version">Phiên bản mô-đun</string>
+    <string name="about_system">Hệ thống</string>
+    <string name="about_system_version">Phiên bản hệ thống</string>
+    <string name="about_device_model">Mẫu thiết bị</string>
+    <string name="about_project_repo">Trang dự án</string>
+    <string name="about_check_updates">Kiểm tra cập nhật</string>
+    <string name="about_lsposed_repo">Kho LSPosed</string>
+    <string name="toast_open_link_failed">Không thể mở liên kết</string>
+
+    <!-- Confirmation Dialogs -->
+    <string name="dialog_cancel">Hủy</string>
+    <string name="dialog_confirm">OK</string>
+    <string name="dialog_restart_title">Khởi động lại phạm vi</string>
+    <string name="dialog_restart_message">Giao diện hệ thống và Trợ lý trò chơi sẽ được khởi động lại bằng Root để áp dụng cấu hình mới. Màn hình sẽ nhấp nháy trong giây lát. Tiếp tục?</string>
+    <string name="dialog_restart_confirm">Khởi động lại</string>
+    <string name="toast_restart_sent">Đã yêu cầu khởi động lại phạm vi</string>
+    <string name="toast_restart_failed">Khởi động lại thất bại. Hãy kiểm tra quyền Root</string>
+    <string name="dialog_reset_title">Khôi phục toàn bộ cài đặt mặc định</string>
+    <string name="dialog_reset_message">Chất liệu bảng, màu nền, độ mờ đục, bo góc, vị trí, màu biểu tượng và mọi cấu hình khác sẽ được đặt lại. Tiếp tục?</string>
+    <string name="dialog_reset_confirm">Khôi phục</string>
+    <string name="dialog_clear_log_title">Xóa nhật ký chẩn đoán</string>
+    <string name="dialog_clear_log_message">Nhật ký chẩn đoán Hook lưu trên máy sẽ bị xóa. Tiếp tục?</string>
+    <string name="dialog_clear_log_confirm">Xóa</string>
+
+    <!-- Liquid Glass page & Launcher -->
+    <string name="liquid_glass_page_title">Liquid Glass</string>
+    <string name="liquid_glass_preview_headline">Chào mừng đến với Apple Park</string>
+    <string name="liquid_glass_preview_subtitle">Cupertino, California</string>
+    <string name="liquid_glass_preview_body">Tìm hiểu thiết kế, lịch sử và vẻ đẹp thiên nhiên độc đáo của Apple Park.</string>
+    <string name="liquid_glass_preview_architecture">Kiến trúc</string>
+    <string name="liquid_glass_preview_architecture_body">Apple Park được tạo ra để dạo bước và khám phá. Không gian mở kết nối các tòa nhà với cảnh quan xung quanh.</string>
+    <string name="liquid_glass_preview_pond">Hồ nước</string>
+    <string name="liquid_glass_preview_pond_body">Được cây xanh bao quanh, với làn nước vỗ nhẹ vào bờ, hồ là một trong những góc yên tĩnh nhất của khuôn viên.</string>
+    <string name="liquid_glass_preview_rainbow">Cầu vồng</string>
+    <string name="liquid_glass_preview_rainbow_body">Cầu vồng là một trong những hình ảnh biểu tượng của Apple Park, mang lại niềm vui cho mọi người nhìn thấy.</string>
+    <string name="liquid_glass_preview_search">Tìm kiếm</string>
+    <string name="liquid_glass_tint_caption">“Trong suốt” giúp kính trong hơn, còn “Sắc màu” tăng độ mờ đục để nội dung và điều khiển tương phản rõ hơn.</string>
+    <string name="liquid_glass_tint_disabled_by_custom">Để dùng lại thanh trượt, hãy đặt lại “Độ mờ đục lớp phủ” trong “Thông số tùy chỉnh”.</string>
+    <string name="liquid_glass_tint_disabled_by_blur">Để dùng lại thanh trượt, hãy đặt lại “Bán kính làm mờ” trong “Thông số tùy chỉnh”.</string>
+    <string name="liquid_glass_tint_disabled_by_both">Để dùng lại thanh trượt, hãy đặt lại “Bán kính làm mờ” và “Độ mờ đục lớp phủ” trong “Thông số tùy chỉnh”.</string>
+    <string name="liquid_glass_mode_clear">Trong hơn</string>
+    <string name="liquid_glass_mode_balanced">Mặc định</string>
+    <string name="liquid_glass_mode_tinted">Đậm màu hơn</string>
+    <string name="liquid_glass_follow_global">Theo cài đặt chung</string>
+    <string name="liquid_glass_reset_to_global">Khôi phục theo cài đặt chung</string>
+    <string name="launcher_liquid_glass_title">Kính lỏng màn hình chính</string>
+    <string name="recents_liquid_glass_title">Ứng dụng gần đây</string>
+    <string name="recents_backdrop_title">Nền ứng dụng gần đây</string>
+    <string name="scope_launcher">Màn hình chính</string>
+    <string name="cd_back">Quay lại</string>
+
+    <!-- Liquid Glass Custom Configuration -->
+    <string name="liquid_glass_custom_title">Thông số tùy chỉnh</string>
+    <string name="liquid_glass_custom_section_presets">Mẫu có sẵn</string>
+    <string name="liquid_glass_custom_section_params">Thông số quang học</string>
+    <string name="liquid_glass_custom_style_ios27">iOS 27</string>
+    <string name="liquid_glass_preset_default">Mặc định</string>
+    <string name="liquid_glass_preset_clear">Trong suốt</string>
+    <string name="liquid_glass_preset_frosted">Kính mờ</string>
+    <string name="liquid_glass_preset_crystal">Pha lê</string>
+    <string name="liquid_glass_preset_custom">Tùy chỉnh</string>
+    <string name="liquid_glass_custom_saved_hint">Đã giữ lại thông số tùy chỉnh</string>
+    <string name="liquid_glass_param_blur">Bán kính làm mờ</string>
+    <string name="liquid_glass_param_refraction">Cường độ khúc xạ</string>
+    <string name="liquid_glass_param_bevel">Độ rộng cạnh vát</string>
+    <string name="liquid_glass_param_dispersion">Cường độ tán sắc</string>
+    <string name="liquid_glass_param_saturation">Độ bão hòa</string>
+    <string name="liquid_glass_param_tint_alpha">Độ mờ đục lớp phủ</string>
+    <string name="liquid_glass_param_rim">Viền sáng ở mép</string>
+    <string name="liquid_glass_param_rim_width">Độ rộng viền</string>
+    <string name="liquid_glass_param_brightness">Tăng độ sáng</string>
+    <string name="liquid_glass_param_contrast">Độ tương phản</string>
+    <string name="liquid_glass_param_corner_radius">Độ bo góc</string>
+    <string name="liquid_glass_custom_reset">Đặt lại thông số tùy chỉnh của kiểu hiện tại</string>
+    <string name="liquid_glass_playground_pick_image">Chọn ảnh nền</string>
+    <string name="liquid_glass_playground_reset">Đặt lại</string>
+    <string name="liquid_glass_playground_toggle_panel">Mở rộng hoặc thu gọn bảng thông số</string>
+    <string name="liquid_glass_save_preset">Lưu thành mẫu</string>
+    <string name="liquid_glass_save_preset_title">Lưu mẫu</string>
+    <string name="liquid_glass_save_preset_placeholder">Nhập tên mẫu</string>
+    <string name="liquid_glass_save_preset_confirm">Lưu</string>
+    <string name="liquid_glass_delete_preset">Xóa mẫu</string>
+
+    <!-- Headset, ringer and Do Not Disturb (also read from the SystemUI process) -->
+    <string name="headset_mode_off">Tắt</string>
+    <string name="headset_mode_anc">Chống ồn</string>
+    <string name="headset_mode_adaptive">Thích ứng</string>
+    <string name="headset_mode_transparency">Xuyên âm</string>
+    <string name="headset_mode_unavailable">Đã tắt kiểm soát tiếng ồn</string>
+    <string name="headset_wear_both_hint">Hãy đeo cả hai tai nghe rồi chuyển chế độ kiểm soát tiếng ồn</string>
+    <string name="ringer_mode_silent">Im lặng</string>
+    <string name="ringer_mode_vibrate">Rung</string>
+    <string name="ringer_mode_ring">Đổ chuông</string>
+    <string name="dnd_enabled">Đã bật Không làm phiền</string>
+    <string name="cd_tap_to_switch">%1$s, chạm để chuyển sang %2$s</string>
+
+    <!-- Volume icon colors -->
+    <string name="volume_icon_colors_title">Màu biểu tượng âm lượng</string>
+    <string name="volume_icon_colors_reset">Khôi phục màu hệ thống</string>
+    <string name="volume_stream_media">Phương tiện</string>
+    <string name="volume_stream_ringer">Nhạc chuông</string>
+    <string name="volume_stream_notification">Thông báo</string>
+    <string name="volume_stream_alarm">Báo thức</string>
+    <string name="volume_stream_call">Cuộc gọi</string>
+    <string name="color_system_default">Mặc định hệ thống</string>
+    <string name="cd_color_system_default">Màu mặc định của hệ thống</string>
+    <string name="cd_color_selected">Màu đã chọn</string>
+
+    <!-- Color picker -->
+    <string name="picker_title">Màu sắc</string>
+    <string name="picker_sheet_description">Bảng chọn màu</string>
+    <string name="picker_tab_grid">Lưới</string>
+    <string name="picker_tab_spectrum">Quang phổ</string>
+    <string name="picker_tab_sliders">Thanh trượt</string>
+    <string name="picker_opacity">Độ mờ đục</string>
+    <string name="picker_red">Đỏ</string>
+    <string name="picker_green">Xanh lục</string>
+    <string name="picker_blue">Xanh lam</string>
+    <string name="picker_hex_color">Mã màu hex #</string>
+    <string name="cd_picker_eyedropper">Công cụ lấy màu</string>
+    <string name="cd_picker_close">Đóng bảng chọn màu</string>
+    <string name="cd_picker_grid_cell">Lưới màu %1$d-%2$d</string>
+    <string name="cd_picker_spectrum">Quang phổ màu</string>
+    <string name="cd_picker_hue_increase">Tăng sắc độ</string>
+    <string name="cd_picker_hue_decrease">Giảm sắc độ</string>
+    <string name="cd_picker_toward_black">Chỉnh về phía màu đen</string>
+    <string name="cd_picker_toward_white">Chỉnh về phía màu trắng</string>
+    <string name="preset_color_added">Đã thêm màu. Vuốt ngang để đổi trang, nhấn giữ để xóa</string>
+    <string name="preset_color_exists">Màu đã có trong mẫu. Nhấn giữ ô màu để xóa</string>
+    <string name="preset_color_deleted">Đã xóa màu khỏi mẫu</string>
+    <string name="cd_preset_color_pager">Mẫu màu, trang %1$d trên %2$d. Vuốt ngang để đổi trang, nhấn giữ ô màu để xóa</string>
+    <string name="cd_preset_color_page">Trang %1$d trên %2$d</string>
+    <string name="cd_preset_color_add">Thêm màu hiện tại vào mẫu</string>
+    <string name="cd_preset_color_delete">Xóa màu khỏi mẫu</string>
+    <string name="cd_preset_color_item">Màu mẫu %1$d, %2$s</string>
+
+    <!-- Log levels -->
+    <string name="log_level_off">Tắt</string>
+    <string name="log_level_info">Thông thường</string>
+    <string name="log_level_debug">Gỡ lỗi</string>
+    <string name="log_level_verbose">Chi tiết</string>
+
+    <!-- LSPosed scope requests -->
+    <string name="scope_request_confirm_hint">Hãy xác nhận các phạm vi cần thiết trong trình quản lý LSPosed. Để ẩn thanh âm lượng trong game, cần chọn thêm Trợ lý trò chơi</string>
+    <string name="scope_request_failed">Yêu cầu phạm vi thất bại</string>
+    <string name="scope_request_failed_reason">Yêu cầu phạm vi thất bại: %1$s</string>
+    <string name="lsposed_open_failed">Không thể mở LSPosed. Hãy bật mô-đun và xác nhận phạm vi trong trình quản lý</string>
+
+    <!-- Native ColorOS components -->
+    <string name="native_components_failed">Không thể tải thành phần gốc của ColorOS 17:\n%1$s</string>
+    <string name="native_component_unavailable">Thành phần gốc không khả dụng: %1$s</string>
+    <string name="native_use_liquid_glass">Dùng kính lỏng</string>
+
+    <!-- Sponsor page -->
+    <string name="sponsor_subtitle">Nếu mô-đun này hữu ích, hãy mời tác giả một ly cà phê nhé</string>
+    <string name="sponsor_wechat_scan">Quét bằng WeChat</string>
+    <string name="cd_sponsor_wechat_qr">Mã QR ủng hộ qua WeChat</string>
+</resources>

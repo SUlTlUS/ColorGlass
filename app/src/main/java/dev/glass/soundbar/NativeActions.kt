@@ -491,9 +491,13 @@ internal object NativeActions {
     private fun updateHeadset(item: Controls) {
         val state = item.headset ?: return
         val action = item.actions[2]
-        update(action, state.title, state.icon, false, item.native)
+        val context = action.icon.context
+        val title = ModuleStrings.get(context, state.titleRes)
+        update(action, title, state.icon, false, item.native)
         val nextMode = state.next(item.settings.headsetModes)
-        val description = if (nextMode == null) state.title else "${state.title}，点按切换为${EarphoneModes.title(nextMode)}"
+        val description = if (nextMode == null) title else ModuleStrings.get(
+            context, R.string.cd_tap_to_switch, title, ModuleStrings.get(context, EarphoneModes.modeTitleRes(nextMode)),
+        )
         action.icon.contentDescription = description
         action.frame.contentDescription = description
     }
@@ -508,7 +512,7 @@ internal object NativeActions {
     }
 
     private fun updateRinger(item: Controls, mode: Int) {
-        val titles = listOf("静音", "振动", "响铃")
+        val titles = listOf(R.string.ringer_mode_silent, R.string.ringer_mode_vibrate, R.string.ringer_mode_ring)
         val icons = listOf(
             "status_bar_qs_mute_active",
             "status_bar_qs_vibrate_on",
@@ -517,7 +521,8 @@ internal object NativeActions {
         val safeMode = mode.coerceIn(0, 2)
         val action = item.actions[0]
         val previousMode = item.lastMode
-        val title = titles[safeMode]
+        val context = action.icon.context
+        val title = ModuleStrings.get(context, titles[safeMode])
         val resource = icons[safeMode]
         val tint = action.normalTint
         val asset = when (safeMode) {
@@ -528,7 +533,9 @@ internal object NativeActions {
         val animated = previousMode in 0..2 && previousMode != safeMode && action.frame.isShown &&
             playQsLottie(action, asset, tint, tint, resource)
         if (!animated) setStaticIcon(action, resource, tint)
-        action.icon.contentDescription = "$title，点按切换为${titles[nextRingerMode(safeMode)]}"
+        action.icon.contentDescription = ModuleStrings.get(
+            context, R.string.cd_tap_to_switch, title, ModuleStrings.get(context, titles[nextRingerMode(safeMode)]),
+        )
         action.frame.contentDescription = title
         action.icon.isSelected = false
         action.frame.isSelected = false
@@ -538,7 +545,9 @@ internal object NativeActions {
     private fun updateZen(item: Controls, zen: Int) {
         val action = item.actions[1]
         val selected = zen != 0
-        val title = if (selected) "勿扰已开启" else "勿扰"
+        val title = ModuleStrings.get(
+            action.icon.context, if (selected) R.string.dnd_enabled else R.string.shortcut_dnd,
+        )
         val resource = if (selected) "status_bar_qs_dnd_active" else "status_bar_qs_dnd_inactive"
         val tint = actionTint(action, selected)
         val previousSelected = item.lastZen > 0

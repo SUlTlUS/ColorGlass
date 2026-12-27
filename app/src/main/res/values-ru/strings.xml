@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ColorGlass</string>
+
+    <!-- Bottom tabs -->
+    <string name="tab_home">Главная</string>
+    <string name="tab_home_title">Главная</string>
+    <string name="tab_panel">Функции</string>
+    <string name="tab_panel_title">Функции</string>
+    <string name="volume_panel_title">Панель громкости</string>
+    <string name="tab_shortcuts">Кнопки</string>
+    <string name="tab_shortcuts_title">Быстрые кнопки</string>
+    <string name="tab_settings">Настройки</string>
+    <string name="tab_settings_title">Настройки</string>
+    <string name="action_restart_scope">Перезапустить область</string>
+
+    <!-- Sections -->
+    <string name="section_material">Материал</string>
+    <string name="section_systemui_liquid_glass">Жидкое стекло</string>
+    <string name="section_liquid_glass_switches">Переключатели</string>
+    <string name="section_liquid_glass_params">Настройка параметров</string>
+    <string name="shade_backdrop_page_title">Уведомления и Центр управления</string>
+    <string name="notification_liquid_glass_title">Системные уведомления</string>
+    <string name="heads_up_liquid_glass_title">Всплывающие уведомления</string>
+    <string name="test_heads_up_action">Отправить тестовое всплывающее уведомление</string>
+    <string name="test_heads_up_notif_channel">Тест всплывающих уведомлений</string>
+    <string name="test_heads_up_notif_title">Тест уведомления с жидким стеклом</string>
+    <string name="test_heads_up_notif_body">Предпросмотр эффекта жидкого стекла во всплывающем уведомлении. Нажмите, чтобы закрыть.</string>
+    <string name="test_heads_up_permission_denied">Сначала разрешите отправку уведомлений</string>
+    <string name="fluid_cloud_liquid_glass_title">Развёрнутый Fluid Cloud</string>
+    <string name="fluid_cloud_top_gradient_title">Чёрный градиент над Fluid Cloud</string>
+    <string name="control_center_liquid_glass_title">Центр управления</string>
+    <string name="switch_control_center_top_buttons_glass">Стекло на верхних кнопках</string>
+    <string name="switch_control_center_sliders_and_devices_glass">Ползунки яркости, громкости и карточки устройств</string>
+    <string name="switch_control_center_secondary_pages_glass">Вложенные страницы (подробности и медиа)</string>
+    <string name="section_control_center_header">Верхние кнопки</string>
+    <string name="switch_hide_control_center_edit_button">Скрыть кнопку правки справа вверху</string>
+    <string name="switch_hide_control_center_settings_button">Скрыть кнопку настроек справа вверху</string>
+    <string name="section_control_center_sliders">Ползунки и проценты</string>
+    <string name="switch_control_center_brightness_percentage">Показывать яркость в процентах</string>
+    <string name="switch_control_center_volume_percentage">Показывать громкость в процентах</string>
+    <string name="slider_control_center_percentage_opacity">Непрозрачность процентов · %1$d%%</string>
+    <string name="row_control_center_percentage_color">Цвет процентов на ползунках</string>
+    <string name="slider_control_center_opacity">Непрозрачность ползунков · %1$d%%</string>
+    <string name="percentage_color_default_white">Белый по умолчанию</string>
+    <string name="percentage_color_reset">Вернуть белый по умолчанию</string>
+    <string name="lockscreen_liquid_glass_title">Экран блокировки</string>
+    <string name="lockscreen_clock_liquid_glass_title">Часы на экране блокировки</string>
+    <string name="shade_glass_white_veil_title">Полупрозрачная белая подложка</string>
+    <string name="glass_corner_radius_title">Единый радиус углов</string>
+    <string name="glass_corner_radius_value">Единый радиус углов · %1$d dp</string>
+    <string name="shade_overlay_tone_title">Тон наложения на фон</string>
+    <string name="shade_overlay_opacity_title">Непрозрачность наложения на фон</string>
+    <string name="shade_blur_scale_title">Размытие фона</string>
+    <string name="shared_shade_backdrop">Общий фон уведомлений и Центра управления</string>
+    <string name="section_adjustments">Параметры</string>
+    <string name="section_display">Отображение</string>
+    <string name="section_game_volume">Громкость в играх</string>
+    <string name="section_shortcuts">Быстрые кнопки</string>
+    <string name="section_headset_modes">Режимы наушников</string>
+    <string name="section_module">Модуль</string>
+    <string name="section_interface">Интерфейс</string>
+    <string name="section_config">Конфигурация</string>
+    <string name="section_logs">Журналы</string>
+    <string name="section_support">Поддержка</string>
+    <string name="section_about">О модуле</string>
+
+    <!-- Material & Adjustments -->
+    <string name="row_material">Материал</string>
+    <string name="row_glass_blur_fps">Частота выборки</string>
+    <string name="blur_fps_static">Статично</string>
+    <string name="blur_fps_30">30 Гц</string>
+    <string name="blur_fps_60">60 Гц</string>
+    <string name="blur_fps_120">120 Гц</string>
+    <string name="row_tone">Цвет основы</string>
+    <string name="row_dispersion">Дисперсия</string>
+    <string name="row_border_highlight">Блик по контуру</string>
+    <string name="row_radius">Скругление</string>
+    <string name="row_length">Длина</string>
+    <string name="row_position">Положение по вертикали</string>
+
+    <string name="tone_off">Выключено</string>
+    <string name="tone_slider_only">Только ползунки</string>
+    <string name="tone_panel_only">Только панель</string>
+    <string name="mode_liquid_glass">Жидкое стекло</string>
+    <string name="mode_native_material">Системный материал</string>
+    <string name="tone_section_panel">Панель · %1$s</string>
+    <string name="tone_section_slider">Ползунки и быстрые кнопки · %1$s</string>
+    <string name="row_enable_tint">Включить цвет основы</string>
+    <string name="slider_opacity">Непрозрачность</string>
+    <string name="slider_light_mode">Светлая тема</string>
+    <string name="slider_dark_mode">Тёмная тема</string>
+    <string name="slider_panel_radius">Скругление панели</string>
+    <string name="slider_volume_length">Длина полосы громкости</string>
+    <string name="slider_portrait_position">Положение в портретном режиме</string>
+    <string name="slider_landscape_position">Положение в ландшафтном режиме</string>
+    <string name="slider_default">По умолчанию</string>
+    <string name="slider_reset">Сбросить</string>
+
+    <!-- Display switches -->
+    <string name="switch_disable_auto_thin">Отключить изменение толщины полосы громкости</string>
+    <string name="switch_hide_labels">Скрыть названия громкости</string>
+    <string name="switch_show_collapsed_volume_percentage">Проценты на одиночной полосе громкости</string>
+    <string name="switch_show_expanded_volume_percentage">Проценты на развёрнутых полосах громкости</string>
+    <string name="slider_volume_percentage_opacity">Непрозрачность процентов громкости · %1$d%%</string>
+    <string name="row_volume_percentage_color">Цвет процентов громкости</string>
+    <string name="switch_hide_multi_app">Скрывать автоматическую громкость приложений в играх</string>
+    <string name="switch_left_side">Полоса громкости слева</string>
+    <string name="switch_block_app_volume">Запретить приложениям заменять системную громкость</string>
+    <string name="toast_block_app_volume_hint">При первом использовании отметьте системный фреймворк (system) в LSPosed и перезагрузите телефон</string>
+    <string name="row_grant_game_scope">Разрешить область игрового помощника</string>
+    <string name="detail_grant_game_scope">Нужно, чтобы эффекты модуля работали на громкости в играх и можно было скрыть автоматическую громкость приложений</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcut_ringer">Режим звонка</string>
+    <string name="shortcut_dnd">Не беспокоить</string>
+    <string name="shortcut_headset">Режим наушников</string>
+    <string name="cd_selected">Выбрано</string>
+    <string name="cd_done">Готово</string>
+
+    <!-- Module & Scope -->
+    <string name="row_enable_module">Включить модуль</string>
+    <string name="row_lsposed">LSPosed</string>
+    <string name="status_ready">Готов</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_disconnected">Не подключено</string>
+    <string name="status_missing_scope">Не хватает области</string>
+    <string name="status_inactive">Неактивен</string>
+    <string name="row_scope_details">Состояние области</string>
+    <string name="scope_systemui">Системный интерфейс</string>
+    <string name="scope_system">Системный фреймворк</string>
+    <string name="scope_games">Игровой помощник</string>
+    <string name="scope_disconnected">Менеджер не подключён</string>
+    <string name="row_show_launcher_icon">Показывать значок на рабочем столе</string>
+
+    <!-- Config backup / reset -->
+    <string name="row_export_config">Экспорт конфигурации</string>
+    <string name="row_import_config">Импорт конфигурации</string>
+    <string name="row_reset_all">Сбросить все настройки</string>
+    <string name="toast_config_exported">Конфигурация экспортирована</string>
+    <string name="toast_config_export_failed">Не удалось экспортировать конфигурацию</string>
+    <string name="toast_config_imported">Конфигурация импортирована</string>
+    <string name="toast_config_import_failed">Ошибка импорта: неверный формат файла</string>
+    <string name="toast_config_reset">Настройки сброшены</string>
+
+    <!-- Logs -->
+    <string name="row_hook_log_level">Уровень журнала Hook</string>
+    <string name="row_export_log">Экспорт журнала</string>
+    <string name="row_clear_log">Очистить журнал</string>
+    <string name="log_empty">Журнал пуст</string>
+    <string name="toast_log_saved">Журнал сохранён</string>
+    <string name="toast_log_save_failed">Не удалось сохранить журнал</string>
+    <string name="toast_log_cleared">Журнал очищен</string>
+    <string name="toast_log_clear_failed">Не удалось очистить журнал</string>
+
+    <!-- Support & About -->
+    <string name="row_sponsor">Поддержать автора</string>
+    <string name="about_module_version">Версия модуля</string>
+    <string name="about_system">Система</string>
+    <string name="about_system_version">Версия системы</string>
+    <string name="about_device_model">Модель устройства</string>
+    <string name="about_project_repo">Страница проекта</string>
+    <string name="about_check_updates">Проверить обновления</string>
+    <string name="about_lsposed_repo">Репозиторий LSPosed</string>
+    <string name="toast_open_link_failed">Не удалось открыть ссылку</string>
+
+    <!-- Confirmation Dialogs -->
+    <string name="dialog_cancel">Отмена</string>
+    <string name="dialog_confirm">ОК</string>
+    <string name="dialog_restart_title">Перезапустить область</string>
+    <string name="dialog_restart_message">Системный интерфейс и игровой помощник будут перезапущены через Root, чтобы применить изменения. Экран ненадолго мигнёт. Продолжить?</string>
+    <string name="dialog_restart_confirm">Перезапустить</string>
+    <string name="toast_restart_sent">Запрошен перезапуск области</string>
+    <string name="toast_restart_failed">Не удалось перезапустить. Проверьте доступ Root</string>
+    <string name="dialog_reset_title">Сбросить все настройки</string>
+    <string name="dialog_reset_message">Материал панели, цвет основы, непрозрачность, скругление, положение, цвета значков и все остальные настройки будут сброшены. Продолжить?</string>
+    <string name="dialog_reset_confirm">Сбросить</string>
+    <string name="dialog_clear_log_title">Очистить журнал диагностики</string>
+    <string name="dialog_clear_log_message">Сохранённый на устройстве журнал диагностики Hook будет удалён. Продолжить?</string>
+    <string name="dialog_clear_log_confirm">Очистить</string>
+
+    <!-- Liquid Glass page & Launcher -->
+    <string name="liquid_glass_page_title">Liquid Glass</string>
+    <string name="liquid_glass_preview_headline">Добро пожаловать в Apple Park</string>
+    <string name="liquid_glass_preview_subtitle">Купертино, Калифорния</string>
+    <string name="liquid_glass_preview_body">Познакомьтесь с дизайном и историей Apple Park и оцените его особую природную красоту.</string>
+    <string name="liquid_glass_preview_architecture">Архитектура</string>
+    <string name="liquid_glass_preview_architecture_body">Apple Park создан для прогулок и открытий. Открытые пространства связывают здания с окружающим ландшафтом.</string>
+    <string name="liquid_glass_preview_pond">Пруд</string>
+    <string name="liquid_glass_preview_pond_body">Пруд в окружении деревьев, где вода тихо плещется о берег, — один из самых спокойных уголков парка.</string>
+    <string name="liquid_glass_preview_rainbow">Радуга</string>
+    <string name="liquid_glass_preview_rainbow_body">Радуга — один из самых узнаваемых символов Apple Park. Она радует каждого, кто её видит.</string>
+    <string name="liquid_glass_preview_search">Поиск</string>
+    <string name="liquid_glass_tint_caption">«Прозрачность» делает стекло чище, а «Оттенок» повышает непрозрачность и контраст содержимого и элементов управления.</string>
+    <string name="liquid_glass_tint_disabled_by_custom">Чтобы снова включить ползунок, сбросьте «Непрозрачность наложения» в «Пользовательских параметрах».</string>
+    <string name="liquid_glass_tint_disabled_by_blur">Чтобы снова включить ползунок, сбросьте «Радиус размытия» в «Пользовательских параметрах».</string>
+    <string name="liquid_glass_tint_disabled_by_both">Чтобы снова включить ползунок, сбросьте «Радиус размытия» и «Непрозрачность наложения» в «Пользовательских параметрах».</string>
+    <string name="liquid_glass_mode_clear">Прозрачнее</string>
+    <string name="liquid_glass_mode_balanced">По умолчанию</string>
+    <string name="liquid_glass_mode_tinted">Насыщеннее</string>
+    <string name="liquid_glass_follow_global">Как в общих настройках</string>
+    <string name="liquid_glass_reset_to_global">Вернуть общие настройки</string>
+    <string name="launcher_liquid_glass_title">Жидкое стекло на рабочем столе</string>
+    <string name="recents_liquid_glass_title">Недавние приложения</string>
+    <string name="recents_backdrop_title">Фон недавних приложений</string>
+    <string name="scope_launcher">Рабочий стол</string>
+    <string name="cd_back">Назад</string>
+
+    <!-- Liquid Glass Custom Configuration -->
+    <string name="liquid_glass_custom_title">Пользовательские параметры</string>
+    <string name="liquid_glass_custom_section_presets">Пресеты</string>
+    <string name="liquid_glass_custom_section_params">Оптические параметры</string>
+    <string name="liquid_glass_custom_style_ios27">iOS 27</string>
+    <string name="liquid_glass_preset_default">По умолчанию</string>
+    <string name="liquid_glass_preset_clear">Прозрачный</string>
+    <string name="liquid_glass_preset_frosted">Матовый</string>
+    <string name="liquid_glass_preset_crystal">Кристалл</string>
+    <string name="liquid_glass_preset_custom">Свой</string>
+    <string name="liquid_glass_custom_saved_hint">Пользовательские параметры сохранены</string>
+    <string name="liquid_glass_param_blur">Радиус размытия</string>
+    <string name="liquid_glass_param_refraction">Сила преломления</string>
+    <string name="liquid_glass_param_bevel">Ширина фаски</string>
+    <string name="liquid_glass_param_dispersion">Сила дисперсии</string>
+    <string name="liquid_glass_param_saturation">Насыщенность</string>
+    <string name="liquid_glass_param_tint_alpha">Непрозрачность наложения</string>
+    <string name="liquid_glass_param_rim">Блик по краю</string>
+    <string name="liquid_glass_param_rim_width">Ширина обводки</string>
+    <string name="liquid_glass_param_brightness">Усиление яркости</string>
+    <string name="liquid_glass_param_contrast">Контраст</string>
+    <string name="liquid_glass_param_corner_radius">Радиус углов</string>
+    <string name="liquid_glass_custom_reset">Сбросить параметры текущего стиля</string>
+    <string name="liquid_glass_playground_pick_image">Выбрать фоновое изображение</string>
+    <string name="liquid_glass_playground_reset">Сбросить</string>
+    <string name="liquid_glass_playground_toggle_panel">Развернуть или свернуть панель параметров</string>
+    <string name="liquid_glass_save_preset">Сохранить как пресет</string>
+    <string name="liquid_glass_save_preset_title">Сохранение пресета</string>
+    <string name="liquid_glass_save_preset_placeholder">Введите название пресета</string>
+    <string name="liquid_glass_save_preset_confirm">Сохранить</string>
+    <string name="liquid_glass_delete_preset">Удалить пресет</string>
+
+    <!-- Headset, ringer and Do Not Disturb (also read from the SystemUI process) -->
+    <string name="headset_mode_off">Выкл.</string>
+    <string name="headset_mode_anc">Шумоподавление</string>
+    <string name="headset_mode_adaptive">Адаптивный</string>
+    <string name="headset_mode_transparency">Прозрачность</string>
+    <string name="headset_mode_unavailable">Контроль шума выключен</string>
+    <string name="headset_wear_both_hint">Наденьте оба наушника, чтобы переключить режим контроля шума</string>
+    <string name="ringer_mode_silent">Без звука</string>
+    <string name="ringer_mode_vibrate">Вибрация</string>
+    <string name="ringer_mode_ring">Звонок</string>
+    <string name="dnd_enabled">Режим «Не беспокоить» включён</string>
+    <string name="cd_tap_to_switch">%1$s, нажмите, чтобы переключить: %2$s</string>
+
+    <!-- Volume icon colors -->
+    <string name="volume_icon_colors_title">Цвета значков громкости</string>
+    <string name="volume_icon_colors_reset">Вернуть системные цвета</string>
+    <string name="volume_stream_media">Медиа</string>
+    <string name="volume_stream_ringer">Рингтон</string>
+    <string name="volume_stream_notification">Уведомления</string>
+    <string name="volume_stream_alarm">Будильник</string>
+    <string name="volume_stream_call">Вызов</string>
+    <string name="color_system_default">Как в системе</string>
+    <string name="cd_color_system_default">Системный цвет по умолчанию</string>
+    <string name="cd_color_selected">Выбранный цвет</string>
+
+    <!-- Color picker -->
+    <string name="picker_title">Цвета</string>
+    <string name="picker_sheet_description">Окно выбора цвета</string>
+    <string name="picker_tab_grid">Сетка</string>
+    <string name="picker_tab_spectrum">Спектр</string>
+    <string name="picker_tab_sliders">Ползунки</string>
+    <string name="picker_opacity">Непрозрачность</string>
+    <string name="picker_red">Красный</string>
+    <string name="picker_green">Зелёный</string>
+    <string name="picker_blue">Синий</string>
+    <string name="picker_hex_color">HEX-цвет #</string>
+    <string name="cd_picker_eyedropper">Пипетка</string>
+    <string name="cd_picker_close">Закрыть выбор цвета</string>
+    <string name="cd_picker_grid_cell">Сетка цветов %1$d-%2$d</string>
+    <string name="cd_picker_spectrum">Цветовой спектр</string>
+    <string name="cd_picker_hue_increase">Увеличить оттенок</string>
+    <string name="cd_picker_hue_decrease">Уменьшить оттенок</string>
+    <string name="cd_picker_toward_black">Ближе к чёрному</string>
+    <string name="cd_picker_toward_white">Ближе к белому</string>
+    <string name="preset_color_added">Цвет добавлен. Листайте страницы вбок, удерживайте для удаления</string>
+    <string name="preset_color_exists">Цвет уже есть в пресетах. Удерживайте образец, чтобы удалить</string>
+    <string name="preset_color_deleted">Цвет удалён из пресетов</string>
+    <string name="cd_preset_color_pager">Пресеты цветов, страница %1$d из %2$d. Листайте вбок, удерживайте образец для удаления</string>
+    <string name="cd_preset_color_page">Страница %1$d из %2$d</string>
+    <string name="cd_preset_color_add">Добавить текущий цвет в пресеты</string>
+    <string name="cd_preset_color_delete">Удалить цвет из пресетов</string>
+    <string name="cd_preset_color_item">Цвет пресета %1$d, %2$s</string>
+
+    <!-- Log levels -->
+    <string name="log_level_off">Выкл.</string>
+    <string name="log_level_info">Обычный</string>
+    <string name="log_level_debug">Отладка</string>
+    <string name="log_level_verbose">Подробный</string>
+
+    <!-- LSPosed scope requests -->
+    <string name="scope_request_confirm_hint">Подтвердите нужные области в менеджере LSPosed. Чтобы скрыть громкость в играх, отметьте и игрового помощника</string>
+    <string name="scope_request_failed">Не удалось запросить область</string>
+    <string name="scope_request_failed_reason">Не удалось запросить область: %1$s</string>
+    <string name="lsposed_open_failed">Не удалось открыть LSPosed. Включите модуль и подтвердите области в менеджере</string>
+
+    <!-- Native ColorOS components -->
+    <string name="native_components_failed">Не удалось загрузить системные компоненты ColorOS 17:\n%1$s</string>
+    <string name="native_component_unavailable">Системный компонент недоступен: %1$s</string>
+    <string name="native_use_liquid_glass">Использовать жидкое стекло</string>
+
+    <!-- Sponsor page -->
+    <string name="sponsor_subtitle">Если модуль вам полезен, угостите автора чашкой кофе</string>
+    <string name="sponsor_wechat_scan">Отсканируйте в WeChat</string>
+    <string name="cd_sponsor_wechat_qr">QR-код для поддержки в WeChat</string>
+</resources>
