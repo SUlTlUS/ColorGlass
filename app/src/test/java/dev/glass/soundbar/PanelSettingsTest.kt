@@ -201,6 +201,20 @@ class PanelSettingsTest {
         assertEquals(0.65f, restored.volumePercentageOpacity, 0.0001f)
     }
 
+    @Test fun controlCenterSliderPercentagesDefaultOffAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.showControlCenterVolumePercentage)
+        assertFalse(defaults.showControlCenterBrightnessPercentage)
+
+        val configured = defaults.copy(
+            showControlCenterVolumePercentage = true,
+            showControlCenterBrightnessPercentage = true,
+        )
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
+        assertTrue(restored.showControlCenterVolumePercentage)
+        assertTrue(restored.showControlCenterBrightnessPercentage)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()

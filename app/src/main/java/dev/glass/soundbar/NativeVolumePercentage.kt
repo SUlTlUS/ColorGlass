@@ -12,9 +12,11 @@ import kotlin.math.roundToInt
 
 /**
  * Draws a compact translucent percentage pill at the top inside each vertical
- * OplusVolumeSeekBar capsule (collapsed bar, expanded sliders, and multi-app sliders).
+ * OplusVolumeSeekBar (volume panel) and OplusQsVerticalSeekBar (Control Center).
  */
 internal object NativeVolumePercentage {
+    internal enum class ControlCenterSliderKind { VOLUME, BRIGHTNESS }
+
     private const val THIN_WIDTH_DP = 16f
     private const val FULL_WIDTH_DP = 36f
     private const val THIN_MIN_SCALE = 0.80f
@@ -96,6 +98,42 @@ internal object NativeVolumePercentage {
         return false
     }
 
+    internal fun classifyControlCenterSlider(vararg hints: String?): ControlCenterSliderKind? {
+        for (hint in hints) {
+            if (hint.isNullOrBlank()) continue
+            when {
+                hint.contains("volume", ignoreCase = true) -> return ControlCenterSliderKind.VOLUME
+                hint.contains("brightness", ignoreCase = true) -> return ControlCenterSliderKind.BRIGHTNESS
+            }
+        }
+        return null
+    }
+
+    private fun resolveControlCenterKind(slider: View): ControlCenterSliderKind? {
+        classifyControlCenterSlider(slider.contentDescription?.toString())?.let { return it }
+        var parent = slider.parent
+        var depth = 0
+        while (parent is ViewGroup && depth < 6) {
+            val toggleViewName = runCatching { Reflect.field(parent, "toggleView")?.javaClass?.name }.getOrNull()
+            val logTag = runCatching { Reflect.field(parent, "logTag") as? String }.getOrNull()
+            classifyControlCenterSlider(
+                toggleViewName,
+                logTag,
+                parent.contentDescription?.toString(),
+                parent.javaClass.name,
+            )?.let { return it }
+            for (i in 0 until parent.childCount) {
+                val child = parent.getChildAt(i) ?: continue
+                if (child === slider) continue
+                classifyControlCenterSlider(child.javaClass.name, child.contentDescription?.toString())
+                    ?.let { return it }
+            }
+            parent = parent.parent
+            depth++
+        }
+        return null
+    }
+
     fun drawAfter(slider: View, canvas: Canvas) {
         if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
         val settings = PanelSettings.read(slider.context)
@@ -107,27 +145,54 @@ internal object NativeVolumePercentage {
         }
         if (!enabled) return
 
-        val max = (Reflect.call(slider, "getMax") as? Int)
-            ?: (Reflect.field(slider, "mMax") as? Int)
-            ?: return
-        val progress = (Reflect.call(slider, "getProgress") as? Int)
-            ?: (Reflect.field(slider, "mProgress") as? Int)
-            ?: return
-        val percent = computePercent(progress, max) ?: return
-
+        val percent = readPercent(slider) ?: return
         resolveVisualRect(slider, tmpRect)
         if (tmpRect.isEmpty) return
 
+        drawPill(slider, canvas, tmpRect, percent, settings.volumePercentageOpacity)
+    }
+
+    fun drawAfterControlCenterSlider(slider: View, canvas: Canvas) {
+        if (!slider.isShown || slider.width <= 0 || slider.height <= 0) return
+        val settings = PanelSettings.read(slider.context)
+        if (!settings.enabled) return
+        if (!settings.showControlCenterVolumePercentage && !settings.showControlCenterBrightnessPercentage) return
+
+        val kind = resolveControlCenterKind(slider) ?: return
+        val enabled = when (kind) {
+            ControlCenterSliderKind.VOLUME -> settings.showControlCenterVolumePercentage
+            ControlCenterSliderKind.BRIGHTNESS -> settings.showControlCenterBrightnessPercentage
+        }
+        if (!enabled) return
+
+        val percent = readPercent(slider) ?: return
+        resolveControlCenterRect(slider, tmpRect)
+        if (tmpRect.isEmpty) return
+
+        drawPill(slider, canvas, tmpRect, percent, settings.volumePercentageOpacity)
+    }
+
+    private fun readPercent(slider: View): Int? {
+        val max = (Reflect.call(slider, "getMax") as? Int)
+            ?: (Reflect.field(slider, "mMax") as? Int)
+            ?: return null
+        val progress = (Reflect.call(slider, "getProgress") as? Int)
+            ?: (Reflect.field(slider, "mProgress") as? Int)
+            ?: return null
+        return computePercent(progress, max)
+    }
+
+    private fun drawPill(slider: View, canvas: Canvas, rect: Rect, percent: Int, opacity: Float) {
         val density = slider.resources.displayMetrics.density.coerceAtLeast(1f)
-        val capsuleWidthPx = tmpRect.width().toFloat()
+        val capsuleWidthPx = rect.width().toFloat()
         val scale = pillScale(capsuleWidthPx, density)
-        val alpha = effectiveAlpha(capsuleWidthPx, density, settings.volumePercentageOpacity)
+        val alpha = effectiveAlpha(capsuleWidthPx, density, opacity)
         if (alpha <= 0.02f) return
 
         val label = "$percent%"
         val margin = HORIZONTAL_MARGIN_DP * density
-        val minX = minOf(0, tmpRect.left) + margin
-        val maxX = maxOf(slider.width, tmpRect.right) - margin
+        val minX = minOf(0, rect.left) + margin
+        val maxX = maxOf(slider.width, rect.right) - margin
         val maxPillWidth = (maxX - minX).coerceAtLeast(0f)
         if (maxPillWidth <= 0f) return
 
@@ -149,10 +214,10 @@ internal object NativeVolumePercentage {
         val pillWidth = (textWidth + 2f * padH).coerceAtMost(maxPillWidth)
         val pillHeight = textHeight + 2f * padV
         val topInset = TOP_INSET_DP * density * scale
-        if (tmpRect.height() < pillHeight + topInset * 2f + 24f * density) return
+        if (rect.height() < pillHeight + topInset * 2f + 24f * density) return
 
-        val cx = clampedPillCenterX(tmpRect.exactCenterX(), pillWidth, minX, maxX)
-        val top = tmpRect.top + topInset
+        val cx = clampedPillCenterX(rect.exactCenterX(), pillWidth, minX, maxX)
+        val top = rect.top + topInset
         pillRect.set(
             cx - pillWidth * 0.5f,
             top,
@@ -167,6 +232,17 @@ internal object NativeVolumePercentage {
 
         canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
         canvas.drawText(label, cx, baseline, textPaint)
+    }
+
+    private fun resolveControlCenterRect(slider: View, out: Rect) {
+        out.setEmpty()
+        val rect = runCatching { Reflect.call(slider, "getBackgroundRect") as? Rect }.getOrNull()
+            ?: runCatching { Reflect.field(slider, "backgroundRect") as? Rect }.getOrNull()
+        if (rect != null && !rect.isEmpty) {
+            out.set(rect)
+        } else {
+            out.set(0, 0, slider.width, slider.height)
+        }
     }
 
     private fun resolveVisualRect(slider: View, out: Rect) {

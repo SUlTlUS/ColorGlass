@@ -63,6 +63,7 @@ import dev.liquidglass.ios27.Ios27PageContent
 import dev.liquidglass.ios27.Ios27Tokens
 import dev.liquidglass.ios27.LocalIos27ListTypography
 import dev.liquidglass.ios27.LocalIos27PageColors
+import kotlin.math.roundToInt
 
 enum class LiquidGlassFeature(val key: String) {
     VOLUME_PANEL("volume"),
@@ -239,6 +240,50 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                     title = stringResource(R.string.shared_shade_backdrop),
                                     onChange = ::saveSettings,
                                 )
+                                var ccPctOpacity by remember(settings.volumePercentageOpacity) {
+                                    mutableStateOf(settings.volumePercentageOpacity)
+                                }
+                                val showCcOpacitySlider = settings.showControlCenterBrightnessPercentage ||
+                                    settings.showControlCenterVolumePercentage
+                                Ios27ListSection(title = stringResource(R.string.section_control_center_sliders)) {
+                                    val ccRows = buildList<Int> {
+                                        add(0)
+                                        add(1)
+                                        if (showCcOpacitySlider) add(2)
+                                    }
+                                    SettingsListRows(ccRows) { idx ->
+                                        when (idx) {
+                                            0 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_brightness_percentage),
+                                                checked = settings.showControlCenterBrightnessPercentage,
+                                            ) { saveSettings(settings.copy(showControlCenterBrightnessPercentage = it)) }
+                                            1 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_volume_percentage),
+                                                checked = settings.showControlCenterVolumePercentage,
+                                            ) { saveSettings(settings.copy(showControlCenterVolumePercentage = it)) }
+                                            else -> SettingsSlider(
+                                                title = stringResource(
+                                                    R.string.slider_volume_percentage_opacity,
+                                                    (ccPctOpacity * 100f).roundToInt(),
+                                                ),
+                                                value = ccPctOpacity,
+                                                defaultValue = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
+                                                onValueChange = { ccPctOpacity = it },
+                                                onValueChangeFinished = {
+                                                    saveSettings(settings.copy(volumePercentageOpacity = ccPctOpacity))
+                                                },
+                                                onReset = {
+                                                    ccPctOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY
+                                                    saveSettings(
+                                                        settings.copy(
+                                                            volumePercentageOpacity = PanelSettings.DEFAULT_VOLUME_PERCENTAGE_OPACITY,
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             LiquidGlassFeature.HEADS_UP -> {
                                 Ios27ListSection {

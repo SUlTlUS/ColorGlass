@@ -54,4 +54,35 @@ class NativeVolumePercentageTest {
         assertEquals(51f, NativeVolumePercentage.clampedPillCenterX(18f, 90f, 6f, 132f), 0.0001f)
         assertEquals(50f, NativeVolumePercentage.clampedPillCenterX(10f, 120f, 10f, 90f), 0.0001f)
     }
+
+    @Test fun classifiesControlCenterSlidersByHints() {
+        assertEquals(
+            NativeVolumePercentage.ControlCenterSliderKind.BRIGHTNESS,
+            NativeVolumePercentage.classifyControlCenterSlider("com.oplus.systemui.qs.base.seek.ClipBrightnessView"),
+        )
+        assertEquals(
+            NativeVolumePercentage.ControlCenterSliderKind.BRIGHTNESS,
+            NativeVolumePercentage.classifyControlCenterSlider(
+                null,
+                "com.oplus.systemui.qs.slider.OplusQsDetailHookClipBrightnessView",
+            ),
+        )
+        assertEquals(
+            NativeVolumePercentage.ControlCenterSliderKind.VOLUME,
+            NativeVolumePercentage.classifyControlCenterSlider("com.oplus.systemui.qs.base.seek.OplusQsVolumeIconView"),
+        )
+        assertEquals(
+            NativeVolumePercentage.ControlCenterSliderKind.VOLUME,
+            NativeVolumePercentage.classifyControlCenterSlider(
+                "",
+                "com.oplus.systemui.qs.slider.OplusQsDetailVolumeIconView",
+            ),
+        )
+        assertNull(
+            NativeVolumePercentage.classifyControlCenterSlider(
+                "com.oplus.systemui.qs.base.seek.OplusQsVerticalSeekBar",
+                "com.oplus.systemui.qs.widget.OplusQsToggleSliderLayout",
+            ),
+        )
+    }
 }
