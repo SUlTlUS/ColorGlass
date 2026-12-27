@@ -15,12 +15,14 @@ import kotlin.math.roundToInt
  * OplusVolumeSeekBar capsule (collapsed bar, expanded sliders, and multi-app sliders).
  */
 internal object NativeVolumePercentage {
-    private const val FADE_START_WIDTH_DP = 24f
-    private const val FADE_END_WIDTH_DP = 36f
+    private const val THIN_WIDTH_DP = 16f
+    private const val FULL_WIDTH_DP = 36f
+    private const val THIN_MIN_SCALE = 0.80f
+    private const val THIN_MIN_ALPHA_FACTOR = 0.70f
     private const val BASE_TEXT_SIZE_DP = 11f
     private const val MIN_TEXT_SIZE_DP = 8.5f
     private const val TOP_INSET_DP = 7f
-    private const val HORIZONTAL_MARGIN_DP = 3f
+    private const val HORIZONTAL_MARGIN_DP = 2f
     private const val PILL_PAD_H_DP = 5.5f
     private const val PILL_PAD_V_DP = 2.5f
     private const val PILL_BG_ALPHA = 122
@@ -48,15 +50,33 @@ internal object NativeVolumePercentage {
         return ((clamped.toLong() * 100L) / max.toLong()).toInt().coerceIn(0, 100)
     }
 
-    internal fun widthVisibilityAlpha(capsuleWidthPx: Float, density: Float): Float {
-        if (density <= 0f) return 0f
+    internal fun thinProgress(capsuleWidthPx: Float, density: Float): Float {
+        if (density <= 0f) return 1f
         val widthDp = capsuleWidthPx / density
-        return ((widthDp - FADE_START_WIDTH_DP) / (FADE_END_WIDTH_DP - FADE_START_WIDTH_DP))
-            .coerceIn(0f, 1f)
+        return ((FULL_WIDTH_DP - widthDp) / (FULL_WIDTH_DP - THIN_WIDTH_DP)).coerceIn(0f, 1f)
     }
 
+    internal fun pillScale(capsuleWidthPx: Float, density: Float): Float =
+        1f - (1f - THIN_MIN_SCALE) * thinProgress(capsuleWidthPx, density)
+
     internal fun effectiveAlpha(capsuleWidthPx: Float, density: Float, opacity: Float): Float =
-        widthVisibilityAlpha(capsuleWidthPx, density) * opacity.coerceIn(0f, 1f)
+        (1f - (1f - THIN_MIN_ALPHA_FACTOR) * thinProgress(capsuleWidthPx, density)) * opacity.coerceIn(0f, 1f)
+
+    internal fun clampedPillCenterX(
+        targetCenterX: Float,
+        pillWidth: Float,
+        minX: Float,
+        maxX: Float,
+    ): Float {
+        val half = pillWidth * 0.5f
+        val minCx = minX + half
+        val maxCx = maxX - half
+        return if (minCx > maxCx) {
+            (minX + maxX) * 0.5f
+        } else {
+            targetCenterX.coerceIn(minCx, maxCx)
+        }
+    }
 
     private fun isExpandedSlider(slider: View): Boolean {
         val activeRoot = NativePanelLayout.activeRoot
@@ -99,22 +119,27 @@ internal object NativeVolumePercentage {
         if (tmpRect.isEmpty) return
 
         val density = slider.resources.displayMetrics.density.coerceAtLeast(1f)
-        val alpha = effectiveAlpha(tmpRect.width().toFloat(), density, settings.volumePercentageOpacity)
+        val capsuleWidthPx = tmpRect.width().toFloat()
+        val scale = pillScale(capsuleWidthPx, density)
+        val alpha = effectiveAlpha(capsuleWidthPx, density, settings.volumePercentageOpacity)
         if (alpha <= 0.02f) return
 
         val label = "$percent%"
-        val maxPillWidth = (tmpRect.width() - 2f * HORIZONTAL_MARGIN_DP * density).coerceAtLeast(0f)
+        val margin = HORIZONTAL_MARGIN_DP * density
+        val minX = minOf(0, tmpRect.left) + margin
+        val maxX = maxOf(slider.width, tmpRect.right) - margin
+        val maxPillWidth = (maxX - minX).coerceAtLeast(0f)
         if (maxPillWidth <= 0f) return
 
-        val padH = PILL_PAD_H_DP * density
-        val padV = PILL_PAD_V_DP * density
-        var textSizePx = BASE_TEXT_SIZE_DP * density
+        val padH = PILL_PAD_H_DP * density * scale
+        val padV = PILL_PAD_V_DP * density * scale
+        var textSizePx = BASE_TEXT_SIZE_DP * density * scale
         textPaint.textSize = textSizePx
         var textWidth = textPaint.measureText(label)
         val availableTextWidth = (maxPillWidth - 2f * padH).coerceAtLeast(0f)
         if (textWidth > availableTextWidth && textWidth > 0f) {
             textSizePx = (textSizePx * (availableTextWidth / textWidth))
-                .coerceAtLeast(MIN_TEXT_SIZE_DP * density)
+                .coerceAtLeast(MIN_TEXT_SIZE_DP * density * scale)
             textPaint.textSize = textSizePx
             textWidth = textPaint.measureText(label)
         }
@@ -123,10 +148,10 @@ internal object NativeVolumePercentage {
         val textHeight = fontMetrics.descent - fontMetrics.ascent
         val pillWidth = (textWidth + 2f * padH).coerceAtMost(maxPillWidth)
         val pillHeight = textHeight + 2f * padV
-        val topInset = TOP_INSET_DP * density
+        val topInset = TOP_INSET_DP * density * scale
         if (tmpRect.height() < pillHeight + topInset * 2f + 24f * density) return
 
-        val cx = tmpRect.exactCenterX()
+        val cx = clampedPillCenterX(tmpRect.exactCenterX(), pillWidth, minX, maxX)
         val top = tmpRect.top + topInset
         pillRect.set(
             cx - pillWidth * 0.5f,
@@ -140,14 +165,8 @@ internal object NativeVolumePercentage {
         pillPaint.color = Color.argb((PILL_BG_ALPHA * alpha).roundToInt().coerceIn(0, 255), 0, 0, 0)
         textPaint.color = Color.argb((TEXT_ALPHA * alpha).roundToInt().coerceIn(0, 255), 255, 255, 255)
 
-        val save = canvas.save()
-        try {
-            canvas.clipRect(tmpRect)
-            canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
-            canvas.drawText(label, cx, baseline, textPaint)
-        } finally {
-            canvas.restoreToCount(save)
-        }
+        canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
+        canvas.drawText(label, cx, baseline, textPaint)
     }
 
     private fun resolveVisualRect(slider: View, out: Rect) {

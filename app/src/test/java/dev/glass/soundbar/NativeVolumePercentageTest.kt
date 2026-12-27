@@ -23,22 +23,35 @@ class NativeVolumePercentageTest {
         assertEquals(100, NativeVolumePercentage.computePercent(20, 16))
     }
 
-    @Test fun widthVisibilityAlphaFadesSmoothlyWhenAutoThinning() {
+    @Test fun scalesAndDimsSmoothlyWhenAutoThinning() {
         val d = 3f
-        assertEquals(0f, NativeVolumePercentage.widthVisibilityAlpha(16f * d, d), 0.0001f)
-        assertEquals(0f, NativeVolumePercentage.widthVisibilityAlpha(24f * d, d), 0.0001f)
-        assertEquals(0.5f, NativeVolumePercentage.widthVisibilityAlpha(30f * d, d), 0.0001f)
-        assertEquals(1f, NativeVolumePercentage.widthVisibilityAlpha(36f * d, d), 0.0001f)
-        assertEquals(1f, NativeVolumePercentage.widthVisibilityAlpha(46f * d, d), 0.0001f)
-        assertEquals(0f, NativeVolumePercentage.widthVisibilityAlpha(46f * d, 0f), 0.0001f)
+        assertEquals(0f, NativeVolumePercentage.thinProgress(46f * d, d), 0.0001f)
+        assertEquals(0f, NativeVolumePercentage.thinProgress(36f * d, d), 0.0001f)
+        assertEquals(0.5f, NativeVolumePercentage.thinProgress(26f * d, d), 0.0001f)
+        assertEquals(1f, NativeVolumePercentage.thinProgress(16f * d, d), 0.0001f)
+        assertEquals(1f, NativeVolumePercentage.thinProgress(12f * d, d), 0.0001f)
+        assertEquals(1f, NativeVolumePercentage.thinProgress(46f * d, 0f), 0.0001f)
+
+        assertEquals(1f, NativeVolumePercentage.pillScale(46f * d, d), 0.0001f)
+        assertEquals(0.9f, NativeVolumePercentage.pillScale(26f * d, d), 0.0001f)
+        assertEquals(0.8f, NativeVolumePercentage.pillScale(12f * d, d), 0.0001f)
     }
 
-    @Test fun effectiveAlphaMultipliesWidthVisibilityAndClampedOpacity() {
+    @Test fun effectiveAlphaMultipliesThinDimFactorAndClampedOpacity() {
         val d = 3f
-        assertEquals(0f, NativeVolumePercentage.effectiveAlpha(20f * d, d, 0.8f), 0.0001f)
-        assertEquals(0.3f, NativeVolumePercentage.effectiveAlpha(30f * d, d, 0.6f), 0.0001f)
+        assertEquals(1f, NativeVolumePercentage.effectiveAlpha(46f * d, d, 1f), 0.0001f)
         assertEquals(0.75f, NativeVolumePercentage.effectiveAlpha(46f * d, d, 0.75f), 0.0001f)
-        assertEquals(1f, NativeVolumePercentage.effectiveAlpha(46f * d, d, 1.5f), 0.0001f)
+        assertEquals(0.85f, NativeVolumePercentage.effectiveAlpha(26f * d, d, 1f), 0.0001f)
+        assertEquals(0.7f, NativeVolumePercentage.effectiveAlpha(12f * d, d, 1f), 0.0001f)
+        assertEquals(0.42f, NativeVolumePercentage.effectiveAlpha(12f * d, d, 0.6f), 0.0001f)
+        assertEquals(0.7f, NativeVolumePercentage.effectiveAlpha(12f * d, d, 1.5f), 0.0001f)
         assertEquals(0f, NativeVolumePercentage.effectiveAlpha(46f * d, d, -0.5f), 0.0001f)
+    }
+
+    @Test fun clampsPillCenterInsideBoundsForThinnedBars() {
+        assertEquals(69f, NativeVolumePercentage.clampedPillCenterX(69f, 90f, 6f, 132f), 0.0001f)
+        assertEquals(87f, NativeVolumePercentage.clampedPillCenterX(120f, 90f, 6f, 132f), 0.0001f)
+        assertEquals(51f, NativeVolumePercentage.clampedPillCenterX(18f, 90f, 6f, 132f), 0.0001f)
+        assertEquals(50f, NativeVolumePercentage.clampedPillCenterX(10f, 120f, 10f, 90f), 0.0001f)
     }
 }
