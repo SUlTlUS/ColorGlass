@@ -1,6 +1,7 @@
 package dev.glass.soundbar
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -253,30 +254,45 @@ internal object NativeLauncherGlass {
         NativeLiquidGlass.compositeOver(mix, blend)
     }.getOrDefault(0)
 
+    private fun isLightArgb(argb: Int): Boolean {
+        val r = ((argb ushr 16) and 0xFF) / 255f
+        val g = ((argb ushr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        return (0.2126f * r + 0.7152f * g + 0.0722f * b) > 0.55f
+    }
+
     internal fun overlayArgb(drawable: Drawable, desktop: View? = null): Int {
         // DirtyValue.get() consumes the dirty flag. Leave updates for the launcher.
         fun overrideColor(name: String): Int {
             val stored = field(drawable, name) ?: return 0
             return (stored as? Int) ?: (field(stored, "value") as? Int) ?: 0
         }
+        val night = desktop != null &&
+            (desktop.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        if (night) {
+            val darkBlend = (field(drawable, "mDarkModeMultiBlendColor") as? Int) ?: 0
+            if (darkBlend ushr 24 != 0) return darkBlend
+        }
         val mix = overrideColor("mOverrideMixColor")
         val blend = overrideColor("mOverrideBlendColor")
         if (desktop != null) {
             val override = NativeLiquidGlass.compositeOver(mix, blend)
-            if (override ushr 24 != 0) return override
+            if (override ushr 24 != 0 && (!night || !isLightArgb(override))) return override
             val material = materialColor(desktop)
             if (material ushr 24 != 0) return material
+            if (override ushr 24 != 0 && !night) return override
         }
-        if (mix ushr 24 != 0) return mix
-        if (blend ushr 24 != 0) return blend
+        if (mix ushr 24 != 0 && (!night || !isLightArgb(mix))) return mix
+        if (blend ushr 24 != 0 && (!night || !isLightArgb(blend))) return blend
         val base = field(drawable, "mDefaultDrawable") as? Drawable
         val color = NativeLiquidGlass.drawableColor(base)
-        if (color ushr 24 != 0) return color
+        if (color ushr 24 != 0 && (!night || !isLightArgb(color))) return color
         val inner = field(drawable, "mBlurDrawable") ?: return 0
         val readable = readableBlend.getOrPut(inner.javaClass) {
             inner.javaClass.methods.any { it.name == "getDrawingParam" }
         }
-        return if (readable) NativeLiquidGlass.postEffectColor(inner) else 0
+        val post = if (readable) NativeLiquidGlass.postEffectColor(inner) else 0
+        return if (post ushr 24 != 0 && (!night || !isLightArgb(post))) post else 0
     }
 
     private val readableBlend = mutableMapOf<Class<*>, Boolean>()
