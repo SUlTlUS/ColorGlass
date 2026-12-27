@@ -64,7 +64,7 @@ internal object NativeActions {
     }
 
     fun refreshButtonEffects(native: Any) {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return
         val container = Reflect.field(native, "mMoreRowStreamLl") as? ViewGroup ?: return
         val item = controls[container] ?: return
         val defaultTheme = Reflect.field(native, "mIsDefaultVolumeTheme") as Boolean
@@ -124,7 +124,7 @@ internal object NativeActions {
                 action.frame.visibility = if (visible) View.VISIBLE else View.GONE
             }
         }
-        if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+        if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
             runCatching {
                 val helper = Reflect.field(native, "blurHostHelper")!!
                 val root = Reflect.field(native, "mDialogView") as View
@@ -192,7 +192,7 @@ internal object NativeActions {
             action.frame.translationY = 0f
             action.frame.visibility = View.GONE
             NativeLiquidGlass.detachView(action.frame)
-            if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+            if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
                 runCatching {
                     val helper = Reflect.field(native, "blurHostHelper")!!
                     Reflect.call(helper, "clearLayoutChangeListener", action.frame)
@@ -307,7 +307,7 @@ internal object NativeActions {
         result.moreFrame = moreFrame
         result.buttonSurface = cloneDrawable(stockButtonSurface, context)
         // New material follows the stock tint; legacy material keeps its color.
-        val stockIconTint = if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) nativeIconTint(templateIcon) else Color.rgb(76, 76, 76)
+        val stockIconTint = if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) nativeIconTint(templateIcon) else Color.rgb(76, 76, 76)
         val iconSize = (24f * context.resources.displayMetrics.density + 0.5f).toInt()
 
         repeat(3) { index ->
@@ -317,7 +317,7 @@ internal object NativeActions {
                 layoutDirection = templateFrame.layoutDirection
                 elevation = templateFrame.elevation
                 outlineSpotShadowColor = templateFrame.outlineSpotShadowColor
-                background = if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) null else cloneDrawable(stockButtonSurface, context)
+                background = if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) null else cloneDrawable(stockButtonSurface, context)
                 visibility = View.GONE
                 isClickable = true
                 isFocusable = true
@@ -339,7 +339,7 @@ internal object NativeActions {
             }
             frame.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
             result.actions += Action(frame, icon, stockIconTint)
-            if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) nativeButtons[frame] = true
+            if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) nativeButtons[frame] = true
             rail.addView(frame, (anchorIndex + 1 + index).coerceAtMost(rail.childCount), frameParams)
 
             frame.setOnClickListener {
@@ -394,7 +394,7 @@ internal object NativeActions {
     }
 
     private fun applyStockVisualState(item: Controls) {
-        if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+        if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
             val tint = nativeIconTint(Reflect.field(item.native, "mMoreStreamsButton") as? ImageView)
             item.actions.forEach { action ->
                 if (action.normalTint != tint) {
@@ -584,7 +584,7 @@ internal object NativeActions {
     }
 
     private fun createButtonFrame(context: Context, native: Any): FrameLayout {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return FrameLayout(context)
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return FrameLayout(context)
         val type = Class.forName(
             "com.oplus.systemui.volume.view.OplusVolumeSideAccessoryButton", false, native.javaClass.classLoader
         )

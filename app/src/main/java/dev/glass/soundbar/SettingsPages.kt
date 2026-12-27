@@ -229,12 +229,13 @@ internal fun HomeTabContent(
     Ios27ListSection(title = stringResource(R.string.section_about)) {
         val context = LocalContext.current
         val colors = LocalIos27PageColors.current
+        val deviceModel = remember { resolveDeviceModelLabel() }
         SettingsListRows(
             listOf(
                 AboutRow.Info(stringResource(R.string.about_module_version), BuildConfig.VERSION_NAME),
                 AboutRow.Info(stringResource(R.string.about_system), "Android ${Build.VERSION.RELEASE}"),
                 AboutRow.Info(stringResource(R.string.about_system_version), Build.DISPLAY.removePrefix("${Build.MODEL}_")),
-                AboutRow.Info(stringResource(R.string.about_device_model), "${Build.MANUFACTURER} ${Build.MODEL}"),
+                AboutRow.Info(stringResource(R.string.about_device_model), deviceModel),
                 AboutRow.Link(stringResource(R.string.about_project_repo), detail = "GitHub", url = PROJECT_REPO_URL),
                 AboutRow.Link(stringResource(R.string.about_check_updates), detail = "Releases", url = PROJECT_RELEASES_URL),
                 AboutRow.Link(stringResource(R.string.about_lsposed_repo), url = LSPOSED_REPO_URL),
@@ -280,6 +281,41 @@ private fun openExternalUrl(context: Context, url: String) {
     }.onFailure {
         Toast.makeText(context, R.string.toast_open_link_failed, Toast.LENGTH_SHORT).show()
     }
+}
+
+internal fun formatDeviceModelLabel(
+    manufacturer: String,
+    model: String,
+    marketName: String?,
+): String {
+    val cleanManufacturer = manufacturer.trim()
+    val cleanModel = model.trim()
+    val fallback = listOf(cleanManufacturer, cleanModel).filter { it.isNotEmpty() }.joinToString(" ")
+    val cleanMarketName = marketName?.trim().orEmpty()
+    if (cleanMarketName.isEmpty() || cleanMarketName.equals(cleanModel, ignoreCase = true)) {
+        return fallback
+    }
+    return if (cleanModel.isNotEmpty() && !cleanMarketName.contains(cleanModel, ignoreCase = true)) {
+        "$cleanMarketName ($cleanModel)"
+    } else {
+        cleanMarketName
+    }
+}
+
+private fun readSystemProperty(key: String): String? = runCatching {
+    val clazz = Class.forName("android.os.SystemProperties")
+    clazz.getMethod("get", String::class.java).invoke(null, key) as? String
+}.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun resolveDeviceModelLabel(): String {
+    val model = Build.MODEL.orEmpty()
+    val marketName = readSystemProperty("ro.vendor.oplus.market.name")
+        ?: readSystemProperty("ro.vendor.oplus.market.enname")
+    return formatDeviceModelLabel(
+        manufacturer = Build.MANUFACTURER.orEmpty(),
+        model = model,
+        marketName = marketName,
+    )
 }
 
 @Composable

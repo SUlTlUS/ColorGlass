@@ -101,7 +101,7 @@ internal object NativeMaterial {
     ) {
         resetMotionOpacity(root)
         val config = Reflect.call(proxy, "getBlurConfig")!!
-        if (DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+        if (DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
             val corner = Reflect.call(config, "getGradientStrokeCornerParam")!!
             platformCorners.getOrPut(config) {
                 PlatformState(
@@ -136,7 +136,7 @@ internal object NativeMaterial {
             applyEdgeStroke(root, radius, proxy.javaClass.classLoader)
         }
         val previous = strokeFades[root]
-        val platformStroke = if (!liquidGlass && DeviceProfile.current == DeviceProfile.ONEPLUS_15) {
+        val platformStroke = if (!liquidGlass && DeviceProfile.current == DeviceProfile.PLATFORM_BLUR) {
             NativePanelStroke(config, highlightEnabled)
         } else null
         strokeFades[root] = StrokeFade(proxy, config, platformStroke, highlightEnabled, radius, liquidGlass, tone, tintEnabled).also {
@@ -283,7 +283,7 @@ internal object NativeMaterial {
         val fade = if (root != null && (root.background === background || foregrounds[root]?.originalBackground === background)) {
             strokeFades[root]
         } else null
-        if (!untintedSlider && (fade == null || DeviceProfile.current != DeviceProfile.ONEPLUS_15)) {
+        if (!untintedSlider && (fade == null || DeviceProfile.current != DeviceProfile.PLATFORM_BLUR)) {
             return original(canvas)
         }
         val previousFade = drawingFade.get()
@@ -355,7 +355,7 @@ internal object NativeMaterial {
     }
 
     fun syncPlatformStroke(proxy: Any) {
-        if (DeviceProfile.current != DeviceProfile.ONEPLUS_15) return
+        if (DeviceProfile.current != DeviceProfile.PLATFORM_BLUR) return
         val drawable = Reflect.call(proxy, "getCachePlatformStaticBlurDrawable") ?: return
         val managerType = Class.forName(
             "com.oplus.systemui.volume.utils.material.VolumeBlurManager", false, proxy.javaClass.classLoader,
