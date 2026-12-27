@@ -102,7 +102,7 @@ class NativeLiquidGlassTest {
                     assertEquals(alpha, tint(0, true), 0.0001f)
                     assertEquals(alpha, tint(0x66444444, true), 0.0001f)
                     assertEquals(0f, tint(0, false), 0.0001f)
-                    assertEquals(alpha, tint(0xFFFFFFFF.toInt(), true), 0.001f)
+                    assertEquals(0.96f, tint(0xFFFFFFFF.toInt(), true), 0.001f)
                 }
             }
         }

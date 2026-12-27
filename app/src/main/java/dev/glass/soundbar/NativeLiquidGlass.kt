@@ -1213,7 +1213,7 @@ internal object NativeLiquidGlass {
                 a = baseAlpha
             }
         }
-        if (whiteVeilEnabled && (opticalParams.customTint || a < 0.75f)) {
+        if (whiteVeilEnabled && a < 0.75f) {
             val veilR: Float
             val veilG: Float
             val veilB: Float
