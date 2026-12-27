@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -119,6 +120,7 @@ internal fun SponsorPage(dark: Boolean, onBack: () -> Unit) {
     val systemDensity = LocalDensity.current
     val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()
+    val backLabel = stringResource(R.string.cd_back)
     val backdrop = if (native) null else rememberLayerBackdrop { drawRect(colors.page); drawContent() }
 
     Box(
@@ -135,7 +137,8 @@ internal fun SponsorPage(dark: Boolean, onBack: () -> Unit) {
                             .verticalScroll(scrollState)
                             .padding(top = topInset + Ios27Tokens.CompactHeaderHeight.dp, bottom = 32.dp),
                     ) {
-                        Ios27PageHeader("赞助", subtitle = "如果这个模块对你有帮助，欢迎请作者喝杯咖啡", compact = false)
+                        Ios27PageHeader(
+                            stringResource(R.string.row_sponsor), subtitle = stringResource(R.string.sponsor_subtitle), compact = false)
                         SponsorQrCard()
                     }
                 }
@@ -161,7 +164,7 @@ internal fun SponsorPage(dark: Boolean, onBack: () -> Unit) {
                         GlassButton(
                             onClick = onBack,
                             backdrop = backdrop,
-                            modifier = Modifier.size(44.dp).semantics { contentDescription = "返回" },
+                            modifier = Modifier.size(44.dp).semantics { contentDescription = backLabel },
                             height = 44.dp,
                             contentPadding = PaddingValues(0.dp),
                         ) {
@@ -281,13 +284,13 @@ private fun SponsorQrCard() {
                 ) {
                     Image(
                         painter = painterResource(R.drawable.sponsor_wechat_qr),
-                        contentDescription = "微信赞赏码",
+                        contentDescription = stringResource(R.string.cd_sponsor_wechat_qr),
                         modifier = Modifier.size(240.dp),
                         contentScale = ContentScale.Fit,
                     )
                 }
                 Text(
-                    text = "微信扫一扫",
+                    text = stringResource(R.string.sponsor_wechat_scan),
                     style = Ios27Tokens.Type.Footnote,
                     color = colors.secondaryLabel,
                 )

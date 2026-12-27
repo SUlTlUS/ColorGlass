@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.annotation.StringRes
 
 internal object LauncherIcon {
     private fun component(context: Context) = ComponentName(context, "${context.packageName}.Launcher")
@@ -134,11 +135,11 @@ internal object AppAppearance {
     }
 }
 
-internal enum class HookLogLevel(val title: String, val priority: Int) {
-    OFF("关闭", Int.MAX_VALUE),
-    INFO("普通", Log.INFO),
-    DEBUG("调试", Log.DEBUG),
-    VERBOSE("详细", Log.VERBOSE);
+internal enum class HookLogLevel(@param:StringRes val titleRes: Int, val priority: Int) {
+    OFF(R.string.log_level_off, Int.MAX_VALUE),
+    INFO(R.string.log_level_info, Log.INFO),
+    DEBUG(R.string.log_level_debug, Log.DEBUG),
+    VERBOSE(R.string.log_level_verbose, Log.VERBOSE);
 
     companion object {
         fun fromPriority(priority: Int) = entries.firstOrNull { it.priority == priority } ?: INFO

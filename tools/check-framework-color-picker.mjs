@@ -65,20 +65,35 @@ for (const geometry of ['Modifier.height(75.dp)', 'Arrangement.spacedBy(15.dp)',
     'Modifier.size(30.dp)', 'Modifier.size(22.dp)', 'Modifier.size(14.666.dp)', '2.667.dp.toPx()']) {
     assert.ok(presetEditor.includes(geometry), `Preset editor must preserve framework geometry: ${geometry}`);
 }
-// Outside the editable preset subtree, only Chinese labels and responsive width are adapted.
-for (const [chinese, english] of [
-    ['"红色"', '"RED"'], ['"绿色"', '"GREEN"'], ['"蓝色"', '"BLUE"'],
-    ['"十六进制颜色 #"', '"Display P3 Hex Color #"'], ['"颜色"', '"Colors"'],
-    ['"网格", "光谱", "滑块"', '"Grid", "Spectrum", "Sliders"'],
-    ['"不透明度", style = PickerOpacityStyle', '"OPACITY", style = PickerOpacityStyle'],
+// Outside the editable preset subtree, only localized labels and responsive width are adapted.
+// Each entry is [port text, framework text]; every label must come from string resources.
+const res = name => `stringResource(R.string.${name})`;
+for (const [localized, original] of [
+    ['import androidx.compose.ui.res.stringResource\n', ''],
+    [res('picker_red'), '"RED"'], [res('picker_green'), '"GREEN"'], [res('picker_blue'), '"BLUE"'],
+    [res('picker_hex_color'), '"Display P3 Hex Color #"'], [res('picker_title'), '"Colors"'],
+    [res('picker_tab_grid'), '"Grid"'], [res('picker_tab_spectrum'), '"Spectrum"'], [res('picker_tab_sliders'), '"Sliders"'],
+    [`label = ${res('picker_opacity')}`, 'label = "不透明度"'],
+    [`Text(${res('picker_opacity')}`, 'Text("OPACITY"'],
+    ['                    val cellLabel = stringResource(R.string.cd_picker_grid_cell, row + 1, column + 1)\n', ''],
+    ['contentDescription = cellLabel', 'contentDescription = "颜色网格 ${row + 1}-${column + 1}"'],
+    [`    val spectrumLabel = ${res('cd_picker_spectrum')}\n`, ''],
+    [`    val hueIncreaseLabel = ${res('cd_picker_hue_increase')}\n`, ''],
+    [`    val hueDecreaseLabel = ${res('cd_picker_hue_decrease')}\n`, ''],
+    [`    val towardBlackLabel = ${res('cd_picker_toward_black')}\n`, ''],
+    [`    val towardWhiteLabel = ${res('cd_picker_toward_white')}\n`, ''],
+    ['contentDescription = spectrumLabel', 'contentDescription = "颜色光谱"'],
+    ['CustomAccessibilityAction(hueIncreaseLabel)', 'CustomAccessibilityAction("色相增加")'],
+    ['CustomAccessibilityAction(hueDecreaseLabel)', 'CustomAccessibilityAction("色相减少")'],
+    ['CustomAccessibilityAction(towardBlackLabel)', 'CustomAccessibilityAction("向黑色调整")'],
+    ['CustomAccessibilityAction(towardWhiteLabel)', 'CustomAccessibilityAction("向白色调整")'],
+    [`    val eyedropperLabel = ${res('cd_picker_eyedropper')}\n`, ''],
+    [`    val closeLabel = ${res('cd_picker_close')}\n`, ''],
+    ['                            .semantics { contentDescription = eyedropperLabel }\n', ''],
+    ['                            .semantics { contentDescription = closeLabel }\n', ''],
 ]) {
-    assert.ok(picker.includes(chinese), `Missing Chinese picker label: ${chinese}`);
-    picker = picker.replace(chinese, english);
-}
-for (const label of ['取色器', '关闭颜色选择器']) {
-    const semantics = `                            .semantics { contentDescription = "${label}" }\n`;
-    assert.ok(picker.includes(semantics), `Missing accessible toolbar label: ${label}`);
-    picker = picker.replace(semantics, '');
+    assert.ok(picker.includes(localized), `Missing localized picker label: ${localized}`);
+    picker = picker.replace(localized, () => original);
 }
 const responsivePresets = 'Column(Modifier.fillMaxWidth().align(Alignment.TopStart).padding(start = 105.dp).offset(y = 20.dp),';
 assert.ok(picker.includes(responsivePresets), 'Presets must measure remaining width instead of translating a fixed-width column');
@@ -101,8 +116,11 @@ assert.ok(picker.includes('scrimColor = Color.Transparent'), 'Modal backdrop mus
 picker = picker.replace('    Ios27BottomSheetDialog(\n',
     '    val dimColor = Color(0xFF29293A).copy(alpha = if (dark) 0.52f else 0.23f)\n\n    Ios27BottomSheetDialog(\n');
 picker = picker.replace('scrimColor = Color.Transparent', 'scrimColor = dimColor');
-assert.equal(picker, source, 'Picker must match framework except state/output/animation hooks, Chinese labels and responsive preset width');
+assert.equal(picker, source, 'Picker must match framework except state/output/animation hooks, localized labels and responsive preset width');
 let sheet = port('FrameworkColorPickerSheet.kt');
+assert.ok(sheet.includes(res('picker_sheet_description')), 'Sheet description must be localized');
+sheet = sheet.replace('import androidx.compose.ui.res.stringResource\n', '')
+    .replace(res('picker_sheet_description'), '"颜色选择器弹窗"');
 assert.ok(!sheet.includes('NativeColorPickerSheet'), 'Color picker must stay on the framework sheet');
 sheet = sheet.replace('    val glass = LocalSettingsAppearance.current.liquidGlass\n', '');
 assert.ok(sheet.includes('backdrop = if (glass) backdrop else null'), 'Disabled glass must use the framework solid fallback');

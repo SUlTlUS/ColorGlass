@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -176,6 +177,7 @@ private fun PickerGrid(
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 repeat(PickerGridColumns) { column ->
                     val index = row * PickerGridColumns + column
+                    val cellLabel = stringResource(R.string.cd_picker_grid_cell, row + 1, column + 1)
                     Box(
                         Modifier.weight(1f).fillMaxSize()
                             .background(colorPickerGridColor(index))
@@ -185,7 +187,7 @@ private fun PickerGrid(
                                 onClick = { onSelected(index) },
                             )
                             .semantics {
-                                contentDescription = "颜色网格 ${row + 1}-${column + 1}"
+                                contentDescription = cellLabel
                                 role = Role.RadioButton
                                 selected = selectedIndex == index
                                 collectionItemInfo = CollectionItemInfo(row, 1, column, 1)
@@ -233,16 +235,21 @@ private fun PickerSpectrum(
     onColorChange: (Color) -> Unit,
 ) {
     val marker = spectrumPosition(color)
+    val spectrumLabel = stringResource(R.string.cd_picker_spectrum)
+    val hueIncreaseLabel = stringResource(R.string.cd_picker_hue_increase)
+    val hueDecreaseLabel = stringResource(R.string.cd_picker_hue_decrease)
+    val towardBlackLabel = stringResource(R.string.cd_picker_toward_black)
+    val towardWhiteLabel = stringResource(R.string.cd_picker_toward_white)
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(296.dp)
             .clip(RoundedCornerShape(10.dp))
             .semantics {
-                contentDescription = "颜色光谱"
+                contentDescription = spectrumLabel
                 customActions = listOf(
-                    CustomAccessibilityAction("色相增加") { onColorChange(spectrumColor(marker.first, marker.second + 0.025f)); true },
-                    CustomAccessibilityAction("色相减少") { onColorChange(spectrumColor(marker.first, marker.second - 0.025f)); true },
-                    CustomAccessibilityAction("向黑色调整") { onColorChange(spectrumColor(marker.first + 0.05f, marker.second)); true },
-                    CustomAccessibilityAction("向白色调整") { onColorChange(spectrumColor(marker.first - 0.05f, marker.second)); true },
+                    CustomAccessibilityAction(hueIncreaseLabel) { onColorChange(spectrumColor(marker.first, marker.second + 0.025f)); true },
+                    CustomAccessibilityAction(hueDecreaseLabel) { onColorChange(spectrumColor(marker.first, marker.second - 0.025f)); true },
+                    CustomAccessibilityAction(towardBlackLabel) { onColorChange(spectrumColor(marker.first + 0.05f, marker.second)); true },
+                    CustomAccessibilityAction(towardWhiteLabel) { onColorChange(spectrumColor(marker.first - 0.05f, marker.second)); true },
                 )
             }
             .pointerInput(Unit) {
@@ -384,11 +391,11 @@ private fun PickerSliders(
     onColorChange: (Color) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().height(296.dp)) {
-        PickerRgbSlider("红色", 0, color, colors, dark, onColorChange)
+        PickerRgbSlider(stringResource(R.string.picker_red), 0, color, colors, dark, onColorChange)
         Spacer(Modifier.height(6.dp))
-        PickerRgbSlider("绿色", 1, color, colors, dark, onColorChange)
+        PickerRgbSlider(stringResource(R.string.picker_green), 1, color, colors, dark, onColorChange)
         Spacer(Modifier.height(6.dp))
-        PickerRgbSlider("蓝色", 2, color, colors, dark, onColorChange)
+        PickerRgbSlider(stringResource(R.string.picker_blue), 2, color, colors, dark, onColorChange)
         Spacer(Modifier.height(12.dp))
         val hex = "#%02X%02X%02X".format(
             (color.red * 255f).roundToInt(),
@@ -401,7 +408,7 @@ private fun PickerSliders(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "十六进制颜色 #",
+                stringResource(R.string.picker_hex_color),
                 style = PickerSegmentStyle,
                 color = colors.accent,
             )
@@ -428,7 +435,7 @@ private fun OpacityTrack(
     BoxWithConstraints(
         modifier.fillMaxWidth().height(34.dp)
             .clip(RoundedCornerShape(17.dp))
-            .ios27AndroidProgress(label = "不透明度", value = opacity, onValueChange = onOpacityChange)
+            .ios27AndroidProgress(label = stringResource(R.string.picker_opacity), value = opacity, onValueChange = onOpacityChange)
             .drawBehind {
                 val tile = 12.dp.toPx()
                 val columns = (size.width / tile).toInt() + 1
@@ -514,6 +521,8 @@ internal fun Ios27ColorPickerDialog(
     visible: Boolean = true,
 ) {
     val swatches = pickerSwatches(dark)
+    val eyedropperLabel = stringResource(R.string.cd_picker_eyedropper)
+    val closeLabel = stringResource(R.string.cd_picker_close)
     val leadingToolbarGlyph = rememberSceneSubtreeText(file, "Leading Button")
     val trailingToolbarGlyph = rememberSceneSubtreeText(file, "Trailing Button")
     val chromeIconColor = colors.label.copy(alpha = 0.6f)
@@ -551,7 +560,7 @@ internal fun Ios27ColorPickerDialog(
                 Row(Modifier.fillMaxWidth().height(49.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.width(24.dp).height(44.dp)
-                            .semantics { contentDescription = "取色器" }
+                            .semantics { contentDescription = eyedropperLabel }
                             .ios27PressedClickable(
                                 shape = RoundedCornerShape(12.dp),
                                 onClick = { },
@@ -567,11 +576,11 @@ internal fun Ios27ColorPickerDialog(
                         }
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text("颜色", style = PickerTitleStyle, color = colors.label)
+                        Text(stringResource(R.string.picker_title), style = PickerTitleStyle, color = colors.label)
                     }
                     Box(
                         Modifier.width(24.dp).height(44.dp)
-                            .semantics { contentDescription = "关闭颜色选择器" }
+                            .semantics { contentDescription = closeLabel }
                             .ios27PressedClickable(
                                 shape = RoundedCornerShape(12.dp),
                                 onClick = onDismiss,
@@ -594,7 +603,7 @@ internal fun Ios27ColorPickerDialog(
                             .padding(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf("网格", "光谱", "滑块").forEachIndexed { index, label ->
+                        listOf(stringResource(R.string.picker_tab_grid), stringResource(R.string.picker_tab_spectrum), stringResource(R.string.picker_tab_sliders)).forEachIndexed { index, label ->
                             Box(
                                 Modifier.weight(1f).fillMaxSize()
                                     .clip(RoundedCornerShape(14.dp))
@@ -637,7 +646,7 @@ internal fun Ios27ColorPickerDialog(
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(95.dp)) {
-                    Text("不透明度", style = PickerOpacityStyle, color = colors.label,
+                    Text(stringResource(R.string.picker_opacity), style = PickerOpacityStyle, color = colors.label,
                         modifier = Modifier.align(Alignment.TopStart).offset(y = 15.dp))
                     Row(Modifier.fillMaxWidth().height(34.dp).align(Alignment.TopStart).offset(y = 39.dp),
                         horizontalArrangement = Arrangement.spacedBy(11.dp)) {

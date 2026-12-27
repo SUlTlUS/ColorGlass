@@ -8,7 +8,7 @@
         <package android:name="com.oplus.games" />
         <package android:name="com.android.launcher" />
     </queries>
-    <application android:name=".SoundbarApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
+    <application android:name=".SoundbarApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:localeConfig="@xml/locales_config" android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
         <provider
             android:name=".SettingsProvider"
             android:authorities="${applicationId}.settings"

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import dev.liquidglass.ios27.LocalIos27PageColors
@@ -63,14 +64,18 @@ internal fun PickerPresetColors(
         val index = next.indexOfFirst { PickerColorPresets.color(it, defaultArgb) == currentArgb }
         if (next != entries) save(next)
         requestedPage = index / 10
-        Toast.makeText(context, if (added) "已添加颜色，左右滑动翻页，长按删除" else "颜色已在预设中，长按色点可删除", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (added) R.string.preset_color_added else R.string.preset_color_exists, Toast.LENGTH_SHORT).show()
     }
+    val pagerLabel = stringResource(R.string.cd_preset_color_pager, pager.currentPage + 1, pageCount)
+    val pageLabel = stringResource(R.string.cd_preset_color_page, pager.currentPage + 1, pageCount)
+    val addLabel = stringResource(R.string.cd_preset_color_add)
+    val deleteLabel = stringResource(R.string.cd_preset_color_delete)
     Column(modifier) {
     HorizontalPager(
         state = pager,
         pageSpacing = 15.dp,
         modifier = Modifier.height(75.dp).semantics {
-            contentDescription = "颜色预设，第 ${pager.currentPage + 1} 页，共 $pageCount 页；左右滑动翻页，长按色点删除"
+            contentDescription = pagerLabel
         },
     ) { page ->
         val colorsOnPage = (entries.size - page * 10).coerceIn(0, 10)
@@ -82,7 +87,7 @@ internal fun PickerPresetColors(
                             Box(
                                 Modifier.size(30.dp).background(addButtonColor, CircleShape)
                                     .ios27PressedClickable(shape = CircleShape, role = Role.Button, onClick = addColor)
-                                    .semantics { contentDescription = "添加当前颜色到预设" },
+                                    .semantics { contentDescription = addLabel },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Canvas(Modifier.size(14.666.dp)) {
@@ -99,22 +104,25 @@ internal fun PickerPresetColors(
                             if (entry == null) Spacer(Modifier.size(30.dp)) else key(entry) {
                                 val argb = PickerColorPresets.color(entry, defaultArgb)
                                 val color = Color(argb)
+                                val itemLabel = stringResource(
+                                    R.string.cd_preset_color_item, index + 1, "#%08X".format(argb),
+                                )
                                 val interactions = remember { MutableInteractionSource() }
                                 val pressed by interactions.collectIsPressedAsState()
                                 val remove = {
                                     save(entries.filterNot { it == entry })
-                                    Toast.makeText(context, "已删除预设颜色", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, R.string.preset_color_deleted, Toast.LENGTH_SHORT).show()
                                 }
                                 Box(
                                     Modifier.size(30.dp).background(color, CircleShape).clip(CircleShape)
                                         .combinedClickable(interactionSource = interactions, indication = null,
-                                            role = Role.RadioButton, onLongClickLabel = "删除预设颜色",
+                                            role = Role.RadioButton, onLongClickLabel = deleteLabel,
                                             onLongClick = remove, onClick = { onSelected(color) })
                                         .ios27ListPressMask(pressed, CircleShape)
                                         .semantics {
-                                            contentDescription = "预设颜色 ${index + 1}，#%08X".format(argb)
+                                            contentDescription = itemLabel
                                             selected = currentArgb == argb
-                                            customActions = listOf(CustomAccessibilityAction("删除预设颜色") { remove(); true })
+                                            customActions = listOf(CustomAccessibilityAction(deleteLabel) { remove(); true })
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -130,7 +138,7 @@ internal fun PickerPresetColors(
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "第 ${pager.currentPage + 1} 页，共 $pageCount 页"
+                contentDescription = pageLabel
             },
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.liquidglass.backdrop.Backdrop
@@ -33,7 +34,7 @@ internal fun Ios27BottomSheetDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     exportedBackdrop: LayerBackdrop? = null,
-    description: String = "颜色选择器弹窗",
+    description: String = stringResource(R.string.picker_sheet_description),
     visible: Boolean = true,
     solidColor: Color? = null,
     exportPaintedSurface: Boolean = false,

@@ -147,7 +147,7 @@ internal fun ShortcutsTabContent(
         SettingsListRows(EarphoneMode.entries) { mode ->
             val checked = settings.headsetModes and mode.bit != 0
             Ios27ListRow(
-                title = mode.title,
+                title = stringResource(mode.titleRes),
                 modifier = Modifier.semantics { selected = checked },
                 disclosure = false,
                 onClick = { onChange(settings.copy(headsetModes = settings.headsetModes xor mode.bit)) },
@@ -546,7 +546,7 @@ internal fun SettingsTabContent(
             when (row) {
                 LogSectionRow.LEVEL -> Ios27ListRow(
                     title = stringResource(R.string.row_hook_log_level),
-                    detail = HookLogLevel.fromPriority(settings.hookLogLevel).title,
+                    detail = stringResource(HookLogLevel.fromPriority(settings.hookLogLevel).titleRes),
                     onClick = onOpenLogLevel,
                 )
                 LogSectionRow.EXPORT -> Ios27ListRow(

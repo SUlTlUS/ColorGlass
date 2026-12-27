@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -22,20 +23,23 @@ internal fun VolumeIconColorSection(
     settings: PanelSettings, onReset: () -> Unit, onSelect: (VolumeIconStream) -> Unit,
 ) {
     val colors = LocalIos27PageColors.current
-    Ios27ListSection(title = "音量图标颜色") {
+    Ios27ListSection(title = stringResource(R.string.volume_icon_colors_title)) {
         // Reset belongs to the app settings; the framework picker has its original toolbar.
         SettingsListRows(VolumeIconStream.entries.toList() + listOf(null)) { stream ->
             if (stream == null) {
-                Ios27ListRow(title = "还原系统颜色", onClick = onReset)
+                Ios27ListRow(title = stringResource(R.string.volume_icon_colors_reset), onClick = onReset)
             } else {
                 val color = stream.color(settings)
-                Ios27ListRow(title = stream.title, onClick = { onSelect(stream) }, trailing = {
+                val colorLabel = stringResource(
+                    if (color == null) R.string.cd_color_system_default else R.string.cd_color_selected,
+                )
+                Ios27ListRow(title = stringResource(stream.titleRes), onClick = { onSelect(stream) }, trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (color == null) "系统默认" else "#%08X".format(color),
+                        Text(if (color == null) stringResource(R.string.color_system_default) else "#%08X".format(color),
                             color = colors.secondaryLabel, style = Ios27Tokens.Type.Body)
                         Box(Modifier.size(22.dp).background(color?.let(::Color) ?: colors.label, CircleShape)
                             .border(1.dp, colors.separator, CircleShape)
-                            .semantics { contentDescription = if (color == null) "系统默认颜色" else "已选颜色" })
+                            .semantics { contentDescription = colorLabel })
                     }
                 })
             }
@@ -87,6 +91,7 @@ internal fun PercentageTextColorRow(
 ) {
     val colors = LocalIos27PageColors.current
     val previewColor = color?.let(::Color) ?: Color.White
+    val colorLabel = if (color == null) defaultLabel else stringResource(R.string.cd_color_selected)
     Ios27ListRow(
         title = title,
         onClick = onClick,
@@ -102,7 +107,7 @@ internal fun PercentageTextColorRow(
                         .size(22.dp)
                         .background(previewColor, CircleShape)
                         .border(1.dp, colors.separator, CircleShape)
-                        .semantics { contentDescription = if (color == null) defaultLabel else "已选颜色" },
+                        .semantics { contentDescription = colorLabel },
                 )
             }
         },
