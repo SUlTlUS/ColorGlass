@@ -6,6 +6,15 @@ val releaseSigningProperties = Properties().apply {
     rootProject.file("signing.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
 }
 val hasReleaseSigning = !releaseSigningProperties.getProperty("storeFile").isNullOrBlank()
+val computedVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+    ?: runCatching {
+        providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+            workingDir(rootProject.projectDir)
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().toIntOrNull()?.takeIf { it > 0 }?.plus(42)
+    }.getOrNull()
+    ?: 92
 
 plugins {
     id("com.android.application")
@@ -18,7 +27,7 @@ android {
         applicationId = "io.github.sultlus.colorglass"
         minSdk = 33
         targetSdk = 36
-        versionCode = 92
+        versionCode = computedVersionCode
         versionName = "3.0.3"
     }
     if (hasReleaseSigning) {
