@@ -398,7 +398,7 @@ internal fun <T> SettingsListRows(
     row: @Composable (T) -> Unit,
 ) {
     val separator = LocalIos27PageColors.current.separator
-    // Keep framework row geometry and first/last corner masks. Center the 2dp
+    // Keep framework row geometry and first/last corner masks. Center the
     // divider on the shared row edge instead of painting it inside the next row.
     Ios27ListRows(items.withIndex().toList(), showSeparator = { false }) { (index, item) ->
         Box(Modifier.fillMaxWidth().drawWithContent {
