@@ -6,6 +6,28 @@ import org.junit.Assert.assertNotSame
 import org.junit.Test
 
 class NativeLauncherGlassTest {
+    @Test fun wallpaperCoversBothEdgesUntilTheLastFolderPixelLeaves() {
+        val screen = 1272
+        for (folder in listOf(196, 486)) {
+            val strip = LauncherWallpaperStrip(screen, folder)
+            for (x in listOf(1 - folder, 86 - folder, 0, screen - 86, screen - 1)) {
+                for (pixel in 0 until folder) {
+                    val surface = x + pixel + 0.5f
+                    val local = surface - strip.left
+                    check(local >= 0 && local < strip.width)
+                    val sample = when {
+                        surface < 0 -> -surface
+                        surface >= screen -> -surface - strip.mirrorTranslation
+                        else -> surface
+                    }
+                    check(sample >= 0 && sample < screen)
+                    if (surface >= 0 && surface < screen) assertEquals(surface, sample, 0f)
+                }
+            }
+        }
+        assertEquals(screen, LauncherWallpaperStrip(screen, 0).width)
+    }
+
     @Suppress("unused")
     private class LegacyBlurParam(
         var a: Boolean = true,

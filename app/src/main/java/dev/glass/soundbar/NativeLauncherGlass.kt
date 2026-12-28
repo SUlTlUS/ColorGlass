@@ -26,6 +26,14 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+// Keep the full local shader input available until the last pixel leaves the viewport.
+internal data class LauncherWallpaperStrip(val viewport: Int, val padding: Int) {
+    val left = -padding
+    val right = viewport + padding
+    val width = right - left
+    val mirrorTranslation = -2f * viewport
+}
+
 /**
  * Applies AGSL Liquid Glass to ColorOS 17 OplusLauncher blur surfaces
  * (LayerBlurDrawable and RenderEffectDrawable: folders, big folders, dock, search, cards).
@@ -40,6 +48,7 @@ internal object NativeLauncherGlass {
         private val wallpaper = if (layer) RenderNode("SoundbarWallpaper") else null
         private val location = IntArray(2)
         private var recordedWidth = -1
+        private var recordedPadding = -1
         private var recordedHeight = -1
         private var left = Int.MIN_VALUE
         private var top = Int.MIN_VALUE
@@ -145,7 +154,7 @@ internal object NativeLauncherGlass {
             node.translationY = -y.toFloat()
         }
 
-        fun drawWallpaper(canvas: Canvas, view: View, bounds: Rect, source: Wallpaper?, alpha: Int) {
+        fun drawWallpaper(canvas: Canvas, view: View, bounds: Rect, source: Wallpaper?, alpha: Int, launcher: Boolean) {
             val node = wallpaper ?: return
             val bitmap = source?.bitmap?.get()
             if (source == null || bitmap == null || bitmap.isRecycled) {
@@ -158,15 +167,27 @@ internal object NativeLauncherGlass {
             val width = root.width.coerceAtLeast(1)
             val height = root.height.coerceAtLeast(1)
             ensureSharedWallpaperRecorded(bitmap, source, width, height)
-            if (!node.hasDisplayList() || recordedWidth != width || recordedHeight != height) {
-                node.setPosition(0, 0, width, height)
-                val recording = node.beginRecording(width, height)
+            val padding = if (launcher) bounds.width() else 0
+            if (!node.hasDisplayList() || recordedWidth != width || recordedHeight != height || recordedPadding != padding) {
+                val strip = LauncherWallpaperStrip(width, padding)
+                node.setPosition(strip.left, 0, strip.right, height)
+                val recording = node.beginRecording(strip.width, height)
                 try {
+                    recording.translate(padding.toFloat(), 0f)
                     recording.drawRenderNode(sharedWallpaperNode)
+                    // Refraction can cross the screen edge while the folder is still visible.
+                    // Mirror the existing display list without resizing or copying the bitmap.
+                    if (padding > 0) {
+                        recording.scale(-1f, 1f)
+                        recording.drawRenderNode(sharedWallpaperNode)
+                        recording.translate(strip.mirrorTranslation, 0f)
+                        recording.drawRenderNode(sharedWallpaperNode)
+                    }
                 } finally {
                     node.endRecording()
                 }
                 recordedWidth = width
+                recordedPadding = padding
                 recordedHeight = height
             }
             val targetAlpha = (alpha / 255f).coerceIn(0f, 1f)
@@ -409,7 +430,10 @@ internal object NativeLauncherGlass {
         }
         return NativeLiquidGlass.draw(drawable, canvas) { targetCanvas ->
             targetCanvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-            entry.drawWallpaper(targetCanvas, host, bounds, source, (drawable.alpha * blurAlpha).toInt().coerceIn(0, 255))
+            entry.drawWallpaper(
+                targetCanvas, host, bounds, source, (drawable.alpha * blurAlpha).toInt().coerceIn(0, 255),
+                launcher = feature == LiquidGlassFeature.LAUNCHER,
+            )
             if (feature == LiquidGlassFeature.RECENTS) {
                 RecentsBackdrop.drawLayerOverlay(host, targetCanvas)
             }
