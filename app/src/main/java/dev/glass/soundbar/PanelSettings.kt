@@ -102,6 +102,7 @@ internal data class ScopedGlassConfig(
 
 internal data class PanelSettings(
     val enabled: Boolean = true,
+    val safeMode: Boolean = false,
     val size: Float = 1f,
     val tint: Float = 0.22f,
     val tone: Float = 0f,
@@ -182,6 +183,8 @@ internal data class PanelSettings(
     val recentsBackdropOpacity: Float = DEFAULT_TINT_OPACITY,
     val recentsBackdropBlurScale: Float = DEFAULT_TINT_OPACITY,
 ) {
+    fun effectiveForRuntime(): PanelSettings = if (safeMode) copy(enabled = false) else this
+
     fun hasFeatureOverride(feature: LiquidGlassFeature): Boolean =
         ScopedGlassConfig.decodeMap(scopedGlassConfigs).containsKey(feature.key)
 
@@ -394,24 +397,26 @@ internal data class PanelSettings(
 
         fun read(context: Context): PanelSettings {
             if (remote != null) {
-                remoteCache?.let { return it }
+                remoteCache?.let { return it.effectiveForRuntime() }
                 runCatching { remote?.all?.takeIf { it["configured"] == true }?.let(::fromValues) }
                     .onFailure { ModuleDebugLog.e("GlassSoundbar", "LSPosed settings read failed", it) }
                     .getOrNull()?.let {
                         remoteCache = it
-                        return remember(context, it)
+                        return remember(context, it).effectiveForRuntime()
                     }
             }
             val cached = lastRead
             val now = android.os.SystemClock.uptimeMillis()
             if (cached != null && now - lastProviderReadUptimeMs < 500L) {
-                return cached
+                return cached.effectiveForRuntime()
             }
             lastProviderReadUptimeMs = now
             val providerValue = runCatching {
                 context.contentResolver.query(uri, null, null, null, null)?.use { c ->
                     if (c.moveToFirst()) PanelSettings(
-                        c.getInt(0) != 0, c.getFloat(1), c.getFloat(2), c.getFloat(3),
+                        c.getInt(0) != 0,
+                        c.getColumnIndex("safe_mode").let { it >= 0 && c.getInt(it) != 0 },
+                        c.getFloat(1), c.getFloat(2), c.getFloat(3),
                         c.getInt(4) != 0, c.getInt(5) != 0, c.getInt(6) != 0,
                         c.getColumnIndex("hide_labels").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("show_collapsed_volume_percentage").let {
@@ -500,9 +505,9 @@ internal data class PanelSettings(
                     ) else null
                 }
             }.onFailure { ModuleDebugLog.e("GlassSoundbar", "Panel settings provider unavailable; retaining saved settings", it) }.getOrNull()
-            if (providerValue != null) return remember(context, providerValue)
-            return lastRead ?: fromValues(context.getSharedPreferences("soundbar_config_snapshot", Context.MODE_PRIVATE).all)
-                .also { lastRead = it; ModuleDebugLog.setLevel(it.hookLogLevel) }
+            if (providerValue != null) return remember(context, providerValue).effectiveForRuntime()
+            return (lastRead ?: fromValues(context.getSharedPreferences("soundbar_config_snapshot", Context.MODE_PRIVATE).all)
+                .also { lastRead = it; ModuleDebugLog.setLevel(it.hookLogLevel) }).effectiveForRuntime()
         }
 
         private fun remember(context: Context, value: PanelSettings): PanelSettings {
@@ -517,7 +522,9 @@ internal data class PanelSettings(
         fun fromValues(p: Map<String, *>): PanelSettings {
             val legacyShowPct = p["show_volume_percentage"] as? Boolean ?: false
             return PanelSettings(
-            p["enabled"] as? Boolean ?: true, p["size"] as? Float ?: 1f,
+            p["enabled"] as? Boolean ?: true,
+            p["safe_mode"] as? Boolean ?: false,
+            p["size"] as? Float ?: 1f,
             p["tint"] as? Float ?: 0.22f, (p["tone"] as? Float ?: 0f).coerceIn(-1f, 1f),
             p["ringer_button"] as? Boolean ?: true, p["dnd_button"] as? Boolean ?: true,
             p["headset_button"] as? Boolean ?: true, p["hide_labels"] as? Boolean ?: false,
@@ -622,6 +629,7 @@ internal data class PanelSettings(
             check(preferences.edit()
                 .putBoolean("configured", true)
                 .putBoolean("enabled", settings.enabled)
+                .putBoolean("safe_mode", settings.safeMode)
                 .putFloat("size", settings.size)
                 .putFloat("tint", settings.tint)
                 .putFloat("tone", settings.tone.coerceIn(-1f, 1f))
@@ -1016,9 +1024,11 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
+        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
             addRow(arrayOf<Any?>(
-                if (settings.enabled) 1 else 0, settings.size, settings.tint, settings.tone,
+                if (settings.enabled) 1 else 0,
+                if (settings.safeMode) 1 else 0,
+                settings.size, settings.tint, settings.tone,
                 if (settings.ringerButton) 1 else 0, if (settings.dndButton) 1 else 0,
                 if (settings.headsetButton) 1 else 0,
                 if (settings.hideLabels) 1 else 0,

@@ -120,6 +120,7 @@
 
     <!-- Module & Scope -->
     <string name="row_enable_module">启用模块</string>
+    <string name="row_safe_mode">安全模式（暂停全部 Hook）</string>
     <string name="row_lsposed">LSPosed</string>
     <string name="status_ready">已就绪</string>
     <string name="status_connecting">连接中…</string>

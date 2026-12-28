@@ -160,7 +160,7 @@ internal fun ShortcutsTabContent(
 }
 
 private enum class HomeStatusSectionRow { STATUS, SCOPES }
-private enum class ModuleSectionRow { ENABLED, ICON }
+private enum class ModuleSectionRow { ENABLED, SAFE_MODE, ICON }
 private enum class InterfaceSectionRow { MATERIAL, LIQUID_GLASS }
 private enum class ConfigSectionRow { EXPORT, IMPORT, RESET }
 private enum class LogSectionRow { LEVEL, EXPORT, CLEAR }
@@ -489,6 +489,9 @@ internal fun SettingsTabContent(
             when (row) {
                 ModuleSectionRow.ENABLED -> SettingSwitchRow(stringResource(R.string.row_enable_module), settings.enabled) {
                     onChange(settings.copy(enabled = it))
+                }
+                ModuleSectionRow.SAFE_MODE -> SettingSwitchRow(stringResource(R.string.row_safe_mode), settings.safeMode) {
+                    onChange(settings.copy(safeMode = it))
                 }
                 ModuleSectionRow.ICON -> SettingSwitchRow(stringResource(R.string.row_show_launcher_icon), launcherVisible, onLauncherVisibleChange)
             }

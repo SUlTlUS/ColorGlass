@@ -434,17 +434,26 @@ internal fun SettingSwitchRow(title: String, checked: Boolean, onCheckedChange: 
         )
         return
     }
+    val view = LocalView.current
     val backdrop = if (colors.group.alpha < 1f) null else rememberCanvasBackdrop { drawRect(colors.group) }
     val light = colors.page != Ios27Tokens.PageDark
-    Ios27ListRow(title, trailing = {
-        GlassSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            backdrop = backdrop,
-            darkTheme = !light,
-            modifier = Modifier.semantics { contentDescription = title },
-        )
-    })
+    Ios27ListRow(
+        title,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onCheckedChange(!checked)
+        },
+        disclosure = false,
+        trailing = {
+            GlassSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                backdrop = backdrop,
+                darkTheme = !light,
+                modifier = Modifier.semantics { contentDescription = title },
+            )
+        },
+    )
 }
 
 @Composable
@@ -527,7 +536,10 @@ internal fun SettingSwitchDetailRow(
                             interactionSource = togglePadInteraction,
                             indication = null,
                             role = null,
-                            onClick = { onCheckedChange(!checked) },
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onCheckedChange(!checked)
+                            },
                         )
                         .clearAndSetSemantics {},
                 )

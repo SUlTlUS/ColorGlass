@@ -362,12 +362,16 @@ class SoundbarModule : XposedModule() {
     @Volatile private var blockAppVolume = false
     private var frameworkPreferences: SharedPreferences? = null
     private val frameworkPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == "enabled" || key == "block_app_volume") updateVolumeKeyPolicy()
+        if (key == null || key == "enabled" || key == "safe_mode" || key == "block_app_volume") updateVolumeKeyPolicy()
     }
+
+    private fun isSafeModeEnabled(preferences: SharedPreferences?): Boolean =
+        runCatching { preferences?.getBoolean("safe_mode", false) == true }.getOrDefault(false)
 
     private fun updateVolumeKeyPolicy() {
         val preferences = frameworkPreferences ?: return
-        blockAppVolume = preferences.getBoolean("enabled", true) &&
+        blockAppVolume = !isSafeModeEnabled(preferences) &&
+            preferences.getBoolean("enabled", true) &&
             preferences.getBoolean("block_app_volume", false)
         ModuleDebugLog.i("GlassSoundbar", "Native volume key routing enabled=$blockAppVolume")
     }
@@ -377,6 +381,10 @@ class SoundbarModule : XposedModule() {
             frameworkPreferences = getRemotePreferences("panel").also {
                 ModuleDebugLog.bind(it)
                 it.registerOnSharedPreferenceChangeListener(frameworkPreferenceListener)
+            }
+            if (isSafeModeEnabled(frameworkPreferences)) {
+                ModuleDebugLog.w("GlassSoundbar", "Safe mode enabled; skipping system framework hooks")
+                return
             }
             val policy = Class.forName("com.android.server.policy.PhoneWindowManager", false, param.classLoader)
             val dispatch = policy.getDeclaredMethod("dispatchDirectAudioEvent", KeyEvent::class.java).apply {
@@ -415,8 +423,13 @@ class SoundbarModule : XposedModule() {
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
         if (param.packageName == GameMultiAppVolume.packageName) {
-            runCatching { PanelSettings.connectRemote(getRemotePreferences("panel")) }
+            val remotePrefs = runCatching { getRemotePreferences("panel").also(PanelSettings::connectRemote) }
                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "Game settings IPC unavailable; using provider fallback", it) }
+                .getOrNull()
+            if (isSafeModeEnabled(remotePrefs)) {
+                ModuleDebugLog.w("GlassSoundbar", "Safe mode enabled; skipping hooks for ${param.packageName}")
+                return
+            }
             runCatching {
                 val show = Class.forName(GameMultiAppVolume.automaticShow, false, param.classLoader)
                 check(show.getDeclaredField("label").type == Int::class.javaPrimitiveType)
@@ -477,8 +490,13 @@ class SoundbarModule : XposedModule() {
             return
         }
         if (param.packageName == "com.android.launcher") {
-            runCatching { PanelSettings.connectRemote(getRemotePreferences("panel")) }
+            val remotePrefs = runCatching { getRemotePreferences("panel").also(PanelSettings::connectRemote) }
                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher remote preferences unavailable; using provider fallback", it) }
+                .getOrNull()
+            if (isSafeModeEnabled(remotePrefs)) {
+                ModuleDebugLog.w("GlassSoundbar", "Safe mode enabled; skipping hooks for ${param.packageName}")
+                return
+            }
             Thread({ runCatching { NativeLiquidGlass.prewarmShaders() } }, "SoundbarShaderWarmup").apply {
                 isDaemon = true
                 start()
@@ -678,8 +696,13 @@ class SoundbarModule : XposedModule() {
             return
         }
         if (param.packageName != "com.android.systemui") return
-        runCatching { PanelSettings.connectRemote(getRemotePreferences("panel")) }
+        val remotePrefs = runCatching { getRemotePreferences("panel").also(PanelSettings::connectRemote) }
             .onFailure { ModuleDebugLog.e("GlassSoundbar", "LSPosed preferences unavailable; using persistent snapshot fallback", it) }
+            .getOrNull()
+        if (isSafeModeEnabled(remotePrefs)) {
+            ModuleDebugLog.w("GlassSoundbar", "Safe mode enabled; skipping hooks for ${param.packageName}")
+            return
+        }
         val profile = DeviceProfile.detect(param.classLoader)
         runCatching {
             val activityThread = Class.forName("android.app.ActivityThread")

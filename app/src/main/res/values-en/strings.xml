@@ -120,6 +120,7 @@
 
     <!-- Module & Scope -->
     <string name="row_enable_module">Enable Module</string>
+    <string name="row_safe_mode">Safe Mode (Pause All Hooks)</string>
     <string name="row_lsposed">LSPosed</string>
     <string name="status_ready">Ready</string>
     <string name="status_connecting">Connecting…</string>

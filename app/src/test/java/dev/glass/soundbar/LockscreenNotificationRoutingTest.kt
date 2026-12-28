@@ -246,4 +246,56 @@ class LockscreenNotificationRoutingTest {
         val globalOff = selective.copy(enabled = false)
         assertFalse(ControlCenterGlassRouting.isEnabled(globalOff, ControlCenterGlassSurface.TILES_AND_PANELS))
     }
+
+    @Test fun controlCenterHeaderPolicyHidesAndRestoresIndependently() {
+        val globalOff = PanelSettings(
+            enabled = false,
+            hideControlCenterEditButton = true,
+            hideControlCenterSettingsButton = true,
+        )
+        assertFalse(ControlCenterHeaderPolicy.shouldHide(globalOff, ControlCenterHeaderButton.EDIT))
+        assertFalse(ControlCenterHeaderPolicy.shouldHide(globalOff, ControlCenterHeaderButton.SETTINGS))
+
+        val editOnly = PanelSettings(
+            enabled = true,
+            hideControlCenterEditButton = true,
+            hideControlCenterSettingsButton = false,
+        )
+        assertTrue(ControlCenterHeaderPolicy.shouldHide(editOnly, ControlCenterHeaderButton.EDIT))
+        assertFalse(ControlCenterHeaderPolicy.shouldHide(editOnly, ControlCenterHeaderButton.SETTINGS))
+
+        // Hide visible button (0 -> 8, saves 0)
+        assertEquals(
+            ControlCenterHeaderPolicy.VISIBILITY_GONE to 0,
+            ControlCenterHeaderPolicy.resolveVisibility(true, 0, null),
+        )
+        // Preserve stock GONE (e.g. editBtnRedDot: 8 -> 8, saves 8)
+        assertEquals(
+            ControlCenterHeaderPolicy.VISIBILITY_GONE to ControlCenterHeaderPolicy.VISIBILITY_GONE,
+            ControlCenterHeaderPolicy.resolveVisibility(true, ControlCenterHeaderPolicy.VISIBILITY_GONE, null),
+        )
+        // Update saved stock when SystemUI resets a hidden view back to VISIBLE (0)
+        assertEquals(
+            ControlCenterHeaderPolicy.VISIBILITY_GONE to 0,
+            ControlCenterHeaderPolicy.resolveVisibility(true, 0, ControlCenterHeaderPolicy.VISIBILITY_GONE),
+        )
+        // Restore saved stock visibility when toggled back off
+        assertEquals(
+            0 to null,
+            ControlCenterHeaderPolicy.resolveVisibility(false, ControlCenterHeaderPolicy.VISIBILITY_GONE, 0),
+        )
+        assertEquals(
+            ControlCenterHeaderPolicy.VISIBILITY_GONE to null,
+            ControlCenterHeaderPolicy.resolveVisibility(
+                false,
+                ControlCenterHeaderPolicy.VISIBILITY_GONE,
+                ControlCenterHeaderPolicy.VISIBILITY_GONE,
+            ),
+        )
+        // No-op when already unhidden with no saved visibility
+        assertEquals(
+            4 to null,
+            ControlCenterHeaderPolicy.resolveVisibility(false, 4, null),
+        )
+    }
 }

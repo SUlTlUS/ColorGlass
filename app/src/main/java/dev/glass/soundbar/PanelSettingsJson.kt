@@ -5,7 +5,7 @@ internal object PanelSettingsJson {
     private const val SCHEMA_VERSION = 1
 
     private val knownKeys = setOf(
-        "enabled", "size", "tint", "tone", "dark_tone",
+        "enabled", "safe_mode", "size", "tint", "tone", "dark_tone",
         "ringer_button", "dnd_button", "headset_button", "hide_labels",
         "show_volume_percentage", "show_collapsed_volume_percentage",
         "show_expanded_volume_percentage", "volume_percentage_opacity",
@@ -49,6 +49,7 @@ internal object PanelSettingsJson {
         val entries = linkedMapOf<String, Any?>(
             "schema_version" to SCHEMA_VERSION,
             "enabled" to settings.enabled,
+            "safe_mode" to settings.safeMode,
             "size" to settings.size,
             "tint" to settings.tint,
             "tone" to settings.tone,

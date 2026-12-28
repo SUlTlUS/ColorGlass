@@ -120,6 +120,7 @@
 
     <!-- Module & Scope -->
     <string name="row_enable_module">모듈 사용</string>
+    <string name="row_safe_mode">안전 모드 (모든 훅 일시 중지)</string>
     <string name="row_lsposed">LSPosed</string>
     <string name="status_ready">준비됨</string>
     <string name="status_connecting">연결 중…</string>

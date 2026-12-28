@@ -269,6 +269,53 @@ class PanelSettingsTest {
         assertFalse(restored.controlCenterSecondaryPagesGlass)
     }
 
+    @Test fun controlCenterHeaderHideButtonsDefaultOffAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.hideControlCenterEditButton)
+        assertFalse(defaults.hideControlCenterSettingsButton)
+
+        val hidden = PanelSettings.fromValues(
+            mapOf(
+                "hide_control_center_edit_button" to true,
+                "hide_control_center_settings_button" to true,
+            ),
+        )
+        assertTrue(hidden.hideControlCenterEditButton)
+        assertTrue(hidden.hideControlCenterSettingsButton)
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(hidden)).getOrThrow()
+        assertTrue(restored.hideControlCenterEditButton)
+        assertTrue(restored.hideControlCenterSettingsButton)
+    }
+
+    @Test fun safeModeDefaultsOffPausesRuntimeWithoutClearingSettingsAndSurvivesBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.safeMode)
+        assertTrue(defaults.effectiveForRuntime().enabled)
+
+        val configured = defaults.copy(
+            enabled = true,
+            safeMode = true,
+            controlCenterLiquidGlass = true,
+            volumePercentageColor = 0x6DD4D4D4,
+        )
+        val runtime = configured.effectiveForRuntime()
+        assertFalse(runtime.enabled)
+        assertTrue(runtime.safeMode)
+        assertTrue(runtime.controlCenterLiquidGlass)
+        assertEquals(0x6DD4D4D4, runtime.volumePercentageColor)
+
+        val resumed = configured.copy(safeMode = false).effectiveForRuntime()
+        assertTrue(resumed.enabled)
+        assertFalse(resumed.safeMode)
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
+        assertTrue(restored.safeMode)
+        assertTrue(restored.enabled)
+        assertTrue(restored.controlCenterLiquidGlass)
+        assertEquals(0x6DD4D4D4, restored.volumePercentageColor)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()
