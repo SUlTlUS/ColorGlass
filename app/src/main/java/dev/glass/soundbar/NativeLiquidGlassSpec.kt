@@ -844,3 +844,39 @@ internal const val LiquidGlassIos27Shader = """
 """
 
 internal const val LiquidGlassPanelShader = LiquidGlassIos27Shader
+
+/** Input name the ROM's own backdrop materials use (com.oplus.posteffect.agsl). */
+internal const val PlatformBackdropInput = "uniBDFBitmap"
+
+/**
+ * The iOS 27 glass for ColorOS backdrop nodes. The ROM passes one downscaled image of the whole
+ * window instead of the area behind the node, and its materials place it with uMatrix and
+ * uMatrixParams. Until those are filled in the image has no position, so only the tint is drawn.
+ */
+internal val LiquidGlassPlatformBackdropShader: String = LiquidGlassIos27Shader
+    .replaceOnce(
+        "uniform shader content;",
+        "uniform shader $PlatformBackdropInput;\n    uniform float3x3 uMatrix;\n    uniform float4 uMatrixParams;",
+    )
+    .replaceOnce(
+        "return content.eval(clamp(p, lo, hi));",
+        """float2 scale = max(uMatrixParams.xy, float2(0.0000001));
+        float2 mapped = (uMatrix * float3((clamp(p, lo, hi) - uMatrixParams.zw) / scale / scale, 0.0)).xy;
+        return half4($PlatformBackdropInput.eval(mapped).rgb, 1.0);""",
+    )
+    .replaceOnce(
+        "float halfMinor = max(min(halfSize.x, halfSize.y), 1.0);",
+        """if (uMatrix[0][0] == 1.0 && uMatrix[1][1] == 1.0 &&
+            uMatrixParams.x == 1.0 && uMatrixParams.y == 1.0 && uMatrixParams.z == 0.0 && uMatrixParams.w == 0.0) {
+            float flatAlpha = shape * max(uTint.a, 0.12);
+            return half4(half3(uTint.rgb * flatAlpha), half(flatAlpha));
+        }
+
+        float halfMinor = max(min(halfSize.x, halfSize.y), 1.0);""",
+    )
+
+private fun String.replaceOnce(old: String, new: String): String {
+    val at = indexOf(old)
+    check(at >= 0 && indexOf(old, at + 1) < 0) { "Glass shader changed: $old" }
+    return substring(0, at) + new + substring(at + old.length)
+}

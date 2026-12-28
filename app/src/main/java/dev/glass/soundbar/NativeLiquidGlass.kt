@@ -53,6 +53,7 @@ internal object NativeLiquidGlass {
         val node: RenderNode = RenderNode("SoundbarLiquidGlass"),
     ) {
         var lastState: ShaderState? = null
+        var backdropEffect: RenderEffect? = null
         fun obtainShader(style: LiquidGlassStyle): RuntimeShader? = obtainSharedShader(style)
 
         fun markFailed(style: LiquidGlassStyle) {
@@ -81,6 +82,25 @@ internal object NativeLiquidGlass {
             failed27 = true
             sharedShader27 = null
         }
+    }
+
+    private var backdropShader: RuntimeShader? = null
+    private var backdropShaderFailed = false
+
+    private fun obtainBackdropShader(): RuntimeShader? {
+        if (backdropShader == null && !backdropShaderFailed) {
+            backdropShader = runCatching {
+                RuntimeShader(LiquidGlassPlatformBackdropShader).apply {
+                    // Stock materials start from identity; the ROM supplies the real values.
+                    setFloatUniform("uMatrix", floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f))
+                    setFloatUniform("uMatrixParams", 1f, 1f, 0f, 0f)
+                }
+            }.onFailure {
+                backdropShaderFailed = true
+                ModuleDebugLog.e("GlassSoundbar", "Backdrop glass shader compile failed", it)
+            }.getOrNull()
+        }
+        return backdropShader
     }
 
     fun prewarmShaders() {
@@ -661,6 +681,60 @@ internal object NativeLiquidGlass {
             renderer.markFailed(target.style)
             ModuleDebugLog.e("GlassSoundbar", "LiquidGlass shader draw failed role=${target.role} style=${target.style}; falling back", error)
         }.getOrDefault(false)
+    }
+
+    /**
+     * Glass for a node with a platform backdrop, applied as that node's backdrop effect. The same
+     * instance is returned until its parameters change, so callers can detect a replaced effect.
+     */
+    fun backdropEffect(drawable: Drawable): RenderEffect? {
+        val target = targets[drawable] ?: return null
+        val host = target.host.get() ?: return null
+        val w = drawable.bounds.width().toFloat()
+        val h = drawable.bounds.height().toFloat()
+        if (w <= 1f || h <= 1f) return null
+        val renderer = renderers.getOrPut(drawable) { Renderer() }
+        val shader = obtainBackdropShader() ?: return null
+        val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
+        val state = ShaderState(
+            style = target.style,
+            role = target.role,
+            scope = target.scope,
+            w = w,
+            h = h,
+            radius = resolveRadius(target, host, drawable, w, h, density),
+            density = density,
+            night = host.resources.configuration.isNightModeActive,
+            // The view and the node already apply their own alpha.
+            amount = 1f,
+            tone = target.tone,
+            highlightEnabled = target.highlightEnabled,
+            tintEnabled = target.tintEnabled,
+            dispersion = target.dispersion,
+            opacityScale = target.opacityScale,
+            sampledTintArgb = NativeLauncherGlass.overlayArgb(drawable, host).takeIf { it ushr 24 != 0 }
+                ?: directTint(host, drawable),
+            opticalParams = target.opticalParams,
+        )
+        renderer.backdropEffect?.let { current ->
+            if (renderer.lastState == state) return current
+        }
+        bindIos27Shader(
+            shader = shader,
+            w = w,
+            h = h,
+            radius = state.radius,
+            density = density,
+            night = state.night,
+            amount = state.amount,
+            target = target,
+            sampledTintArgb = state.sampledTintArgb,
+        )
+        // The ROM image is already blurred, and it must reach the shader without a chained effect.
+        val effect = RenderEffect.createRuntimeShaderEffect(shader, PlatformBackdropInput)
+        renderer.lastState = state
+        renderer.backdropEffect = effect
+        return effect
     }
 
     private fun bindIos27Shader(

@@ -56,6 +56,7 @@ internal object NativeLauncherGlass {
         var hasOriginalRenderEffect: Boolean = false
         var appliedRenderEffect: RenderEffect? = null
         var appliedRenderBlurPx: Float = Float.NaN
+        var backdropGlass: RenderEffect? = null
         var originalLayerBlurRadius: Int? = null
         var appliedLayerBlurRadius: Int = -1
         val type = field(drawable, "type") as? Int
@@ -66,14 +67,14 @@ internal object NativeLauncherGlass {
         }
 
         override fun onViewAttachedToWindow(view: View) {
-            if (wallpaper != null) view.viewTreeObserver.addOnPreDrawListener(this)
+            view.viewTreeObserver.addOnPreDrawListener(this)
             observing = true
         }
 
         override fun onViewDetachedFromWindow(view: View) {
             observing = false
+            view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
             if (wallpaper != null) {
-                view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
                 wallpaper.discardDisplayList()
                 recordedWidth = -1
                 recordedHeight = -1
@@ -93,6 +94,10 @@ internal object NativeLauncherGlass {
             val drawable = surface.get()
             if (drawable == null) {
                 dispose()
+                return true
+            }
+            if (wallpaper == null) {
+                restoreGlassEffect(drawable)
                 return true
             }
             val bounds = drawable.bounds
@@ -120,6 +125,15 @@ internal object NativeLauncherGlass {
                 view.invalidate()
             }
             return true
+        }
+
+        /** The launcher can rebind its own effect without redrawing the folder. */
+        private fun restoreGlassEffect(drawable: Drawable) {
+            val glass = backdropGlass ?: return
+            val current = field(drawable, "mRenderEffect") ?: return
+            if (current === glass || field(drawable, "mIsRecycled") == true) return
+            runCatching { bindBackdropEffect(drawable, glass) }
+                .onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher backdrop glass restore failed", it) }
         }
 
         private fun moveCrop(x: Int, y: Int) {
@@ -440,6 +454,14 @@ internal object NativeLauncherGlass {
         }
         entry.ready()
         attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
+        if (feature == LiquidGlassFeature.LAUNCHER && blurNode != null) {
+            // ColorOS maps one window-sized backdrop image onto the canvas the node is drawn into.
+            // Inside a folder-sized effect layer the whole wallpaper is squeezed into the folder,
+            // so the glass has to be the node's own backdrop effect, drawn directly like stock.
+            if (!syncBackdropGlass(drawable, entry)) return false
+            canvas.drawRenderNode(blurNode)
+            return true
+        }
         syncRenderEffectBlur(
             drawable = drawable,
             entry = entry,
@@ -822,6 +844,23 @@ internal object NativeLauncherGlass {
             NativeLiquidGlass.detachDrawable(drawable)
         }
     }
+
+    private fun bindBackdropEffect(drawable: Drawable, effect: RenderEffect) {
+        val mode = field(drawable, "mBackdropMode") as? Int ?: 1
+        Reflect.call(drawable, "setBackdropRenderEffect", effect, mode)
+    }
+
+    private fun syncBackdropGlass(drawable: Drawable, entry: Entry): Boolean = runCatching {
+        val current = field(drawable, "mRenderEffect") as? RenderEffect
+        if (!entry.hasOriginalRenderEffect) {
+            entry.originalRenderEffect = current
+            entry.hasOriginalRenderEffect = true
+        }
+        val glass = NativeLiquidGlass.backdropEffect(drawable) ?: return@runCatching false
+        if (current !== glass) bindBackdropEffect(drawable, glass)
+        entry.backdropGlass = glass
+        true
+    }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher backdrop glass failed", it) }.getOrDefault(false)
 
     private fun syncRenderEffectBlur(
         drawable: Drawable,
