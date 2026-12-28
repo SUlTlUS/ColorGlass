@@ -53,6 +53,8 @@ internal object NativeLiquidGlass {
         val node: RenderNode = RenderNode("SoundbarLiquidGlass"),
     ) {
         var lastState: ShaderState? = null
+        var backdropEffect: RenderEffect? = null
+        var backdropBlurPx = Float.NaN
         fun obtainShader(style: LiquidGlassStyle): RuntimeShader? = obtainSharedShader(style)
 
         fun markFailed(style: LiquidGlassStyle) {
@@ -661,6 +663,65 @@ internal object NativeLiquidGlass {
             renderer.markFailed(target.style)
             ModuleDebugLog.e("GlassSoundbar", "LiquidGlass shader draw failed role=${target.role} style=${target.style}; falling back", error)
         }.getOrDefault(false)
+    }
+
+    /**
+     * Glass for a node with a platform backdrop, applied as that node's backdrop effect. The same
+     * instance is returned until its parameters change, so callers can detect a replaced effect.
+     */
+    fun backdropEffect(drawable: Drawable, blurPx: Float): RenderEffect? {
+        val target = targets[drawable] ?: return null
+        val host = target.host.get() ?: return null
+        val w = drawable.bounds.width().toFloat()
+        val h = drawable.bounds.height().toFloat()
+        if (w <= 1f || h <= 1f) return null
+        val renderer = renderers.getOrPut(drawable) { Renderer() }
+        val shader = renderer.obtainShader(target.style) ?: return null
+        val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
+        val state = ShaderState(
+            style = target.style,
+            role = target.role,
+            scope = target.scope,
+            w = w,
+            h = h,
+            radius = resolveRadius(target, host, drawable, w, h, density),
+            density = density,
+            night = host.resources.configuration.isNightModeActive,
+            // The view and the node already apply their own alpha.
+            amount = 1f,
+            tone = target.tone,
+            highlightEnabled = target.highlightEnabled,
+            tintEnabled = target.tintEnabled,
+            dispersion = target.dispersion,
+            opacityScale = target.opacityScale,
+            sampledTintArgb = NativeLauncherGlass.overlayArgb(drawable, host).takeIf { it ushr 24 != 0 }
+                ?: directTint(host, drawable),
+            opticalParams = target.opticalParams,
+        )
+        renderer.backdropEffect?.let { current ->
+            if (renderer.lastState == state && renderer.backdropBlurPx == blurPx) return current
+        }
+        bindIos27Shader(
+            shader = shader,
+            w = w,
+            h = h,
+            radius = state.radius,
+            density = density,
+            night = state.night,
+            amount = state.amount,
+            target = target,
+            sampledTintArgb = state.sampledTintArgb,
+        )
+        val glass = RenderEffect.createRuntimeShaderEffect(shader, "content")
+        val effect = if (blurPx >= 0.5f) {
+            RenderEffect.createChainEffect(glass, RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
+        } else {
+            glass
+        }
+        renderer.lastState = state
+        renderer.backdropBlurPx = blurPx
+        renderer.backdropEffect = effect
+        return effect
     }
 
     private fun bindIos27Shader(

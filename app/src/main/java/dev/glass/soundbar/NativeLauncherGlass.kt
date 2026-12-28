@@ -8,7 +8,6 @@ import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -24,8 +23,6 @@ import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -42,9 +39,6 @@ internal object NativeLauncherGlass {
         private val surface = WeakReference(drawable)
         private val wallpaper = if (layer) RenderNode("SoundbarWallpaper") else null
         private val location = IntArray(2)
-        private val toRoot = Matrix()
-        private val fromRoot = Matrix()
-        private val screen = RectF()
         private var recordedWidth = -1
         private var recordedHeight = -1
         private var left = Int.MIN_VALUE
@@ -62,6 +56,7 @@ internal object NativeLauncherGlass {
         var hasOriginalRenderEffect: Boolean = false
         var appliedRenderEffect: RenderEffect? = null
         var appliedRenderBlurPx: Float = Float.NaN
+        var backdropGlass: RenderEffect? = null
         var originalLayerBlurRadius: Int? = null
         var appliedLayerBlurRadius: Int = -1
         val type = field(drawable, "type") as? Int
@@ -101,13 +96,11 @@ internal object NativeLauncherGlass {
                 dispose()
                 return true
             }
-            val bounds = drawable.bounds
-            if (view.isShown) LauncherGlassDiagnostics.observe("frame", view, drawable)
             if (wallpaper == null) {
-                // Pages and lists move folders without redrawing them.
-                if (view.isShown && !bounds.isEmpty) fitBackdrop(view, drawable, bounds)
+                restoreGlassEffect(drawable)
                 return true
             }
+            val bounds = drawable.bounds
             if (!view.isShown || bounds.isEmpty) {
                 if (visible) cancel(view)
                 visible = false
@@ -133,29 +126,13 @@ internal object NativeLauncherGlass {
             return true
         }
 
-        /**
-         * Observed on ColorOS 17: folders crossing the window edge show the whole wallpaper scaled
-         * into the node instead of the area behind them. Keep the node on the visible part so it always samples what is behind it.
-         */
-        fun fitBackdrop(view: View, drawable: Drawable, bounds: Rect) {
-            val node = field(drawable, "mBlurNode") as? RenderNode ?: return
-            val root = view.rootView
-            toRoot.reset()
-            view.transformMatrixToGlobal(toRoot)
-            if (!toRoot.invert(fromRoot)) return
-            screen.set(0f, 0f, root.width.toFloat(), root.height.toFloat())
-            fromRoot.mapRect(screen)
-            val fitted = visibleBackdropBounds(
-                bounds.left, bounds.top, bounds.right, bounds.bottom,
-                screen.left, screen.top, screen.right, screen.bottom,
-            )
-            val changed = node.setPosition(fitted[0], fitted[1], fitted[2], fitted[3])
-            if (changed && !loggedBackdropFit &&
-                (fitted[2] - fitted[0] != bounds.width() || fitted[3] - fitted[1] != bounds.height())
-            ) {
-                loggedBackdropFit = true
-                ModuleDebugLog.i("GlassSoundbar", "Launcher backdrop fitted to window: bounds=$bounds fitted=${fitted.joinToString()}")
-            }
+        /** The launcher can rebind its own effect without redrawing the folder. */
+        private fun restoreGlassEffect(drawable: Drawable) {
+            val glass = backdropGlass ?: return
+            val current = field(drawable, "mRenderEffect") ?: return
+            if (current === glass || field(drawable, "mIsRecycled") == true) return
+            runCatching { bindBackdropEffect(drawable, glass) }
+                .onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher backdrop glass restore failed", it) }
         }
 
         private fun moveCrop(x: Int, y: Int) {
@@ -234,21 +211,6 @@ internal object NativeLauncherGlass {
             if ((wallpaper != null && !visible) || !view.isAttachedToWindow || !view.isShown) return
             drawable.invalidateSelf()
         }
-    }
-
-    private var loggedBackdropFit = false
-
-    /** Part of the drawable inside the window; the full bounds when nothing is visible. */
-    internal fun visibleBackdropBounds(
-        left: Int, top: Int, right: Int, bottom: Int,
-        screenLeft: Float, screenTop: Float, screenRight: Float, screenBottom: Float,
-    ): IntArray {
-        // Round inward: even one pixel outside the window triggers the ROM fallback.
-        val l = maxOf(left, ceil(screenLeft).toInt())
-        val t = maxOf(top, ceil(screenTop).toInt())
-        val r = minOf(right, floor(screenRight).toInt())
-        val b = minOf(bottom, floor(screenBottom).toInt())
-        return if (l < r && t < b) intArrayOf(l, t, r, b) else intArrayOf(left, top, right, bottom)
     }
 
     private val entries = WeakHashMap<Drawable, Entry>()
@@ -410,7 +372,6 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = true)
-        LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
         val blurDrawable = field(drawable, "mBlurDrawable") as? Drawable ?: return false
@@ -473,7 +434,6 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = false)
-        LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getMBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
 
@@ -491,13 +451,20 @@ internal object NativeLauncherGlass {
         }
         entry.ready()
         attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
+        if (feature == LiquidGlassFeature.LAUNCHER && blurNode != null) {
+            // ColorOS maps one window-sized backdrop image onto the canvas the node is drawn into.
+            // Inside a folder-sized effect layer the whole wallpaper is squeezed into the folder,
+            // so the glass has to be the node's own backdrop effect, drawn directly like stock.
+            if (!syncBackdropGlass(drawable, entry, settings, feature)) return false
+            canvas.drawRenderNode(blurNode)
+            return true
+        }
         syncRenderEffectBlur(
             drawable = drawable,
             entry = entry,
             settings = settings,
             feature = feature,
         )
-        entry.fitBackdrop(host, drawable, bounds)
         return NativeLiquidGlass.draw(drawable, canvas) { targetCanvas ->
             if (blurNode != null) {
                 targetCanvas.drawRenderNode(blurNode)
@@ -855,8 +822,6 @@ internal object NativeLauncherGlass {
     private fun detachIfTracked(drawable: Drawable) {
         val entry = entries.remove(drawable)
         if (entry != null) {
-            // Stock drawing expects the backdrop node at the full drawable bounds.
-            (field(drawable, "mBlurNode") as? RenderNode)?.setPosition(drawable.bounds)
             if (entry.hasOriginalRenderEffect) {
                 runCatching {
                     val mode = field(drawable, "mBackdropMode") as? Int ?: 1
@@ -876,6 +841,29 @@ internal object NativeLauncherGlass {
             NativeLiquidGlass.detachDrawable(drawable)
         }
     }
+
+    private fun bindBackdropEffect(drawable: Drawable, effect: RenderEffect) {
+        val mode = field(drawable, "mBackdropMode") as? Int ?: 1
+        Reflect.call(drawable, "setBackdropRenderEffect", effect, mode)
+    }
+
+    private fun syncBackdropGlass(
+        drawable: Drawable,
+        entry: Entry,
+        settings: PanelSettings,
+        feature: LiquidGlassFeature,
+    ): Boolean = runCatching {
+        val current = field(drawable, "mRenderEffect") as? RenderEffect
+        if (!entry.hasOriginalRenderEffect) {
+            entry.originalRenderEffect = current
+            entry.hasOriginalRenderEffect = true
+        }
+        val blurPx = settings.forFeature(feature).effectiveOpticalParams(settings.glassStyle).blurRadius.toFloat()
+        val glass = NativeLiquidGlass.backdropEffect(drawable, blurPx) ?: return@runCatching false
+        if (current !== glass) bindBackdropEffect(drawable, glass)
+        entry.backdropGlass = glass
+        true
+    }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher backdrop glass failed", it) }.getOrDefault(false)
 
     private fun syncRenderEffectBlur(
         drawable: Drawable,

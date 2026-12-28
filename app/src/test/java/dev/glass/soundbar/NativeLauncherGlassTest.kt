@@ -90,14 +90,4 @@ class NativeLauncherGlassTest {
         assertEquals("fast", cloned.q)
         assertEquals(64, original.p)
     }
-
-    @Test fun backdropStaysInsideWindow() {
-        fun fit(l: Float, t: Float, r: Float, b: Float) =
-            NativeLauncherGlass.visibleBackdropBounds(0, 0, 500, 500, l, t, r, b).toList()
-        assertEquals(listOf(0, 0, 500, 500), fit(-100f, -100f, 1100f, 2600f))
-        assertEquals(listOf(0, 0, 120, 500), fit(-1000f, -100f, 120.6f, 2600f))
-        assertEquals(listOf(0, 0, 500, 200), fit(-100f, -2500f, 1100f, 200f))
-        assertEquals(listOf(31, 41, 500, 500), fit(30.4f, 41f, 1300f, 2800f))
-        assertEquals(listOf(0, 0, 500, 500), fit(600f, 0f, 1800f, 2700f))
-    }
 }
