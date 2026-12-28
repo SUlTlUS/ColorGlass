@@ -576,6 +576,26 @@ class SoundbarModule : XposedModule() {
                         if (!handled) chain.proceed()
                     }
                 }
+                renderEffectClass.declaredMethods.filter {
+                    it.name == "setBackdropRenderEffect" && it.parameterCount == 2 &&
+                        it.parameterTypes[0] == android.graphics.RenderEffect::class.java &&
+                        it.parameterTypes[1] == Int::class.javaPrimitiveType
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val drawable = chain.thisObject as? android.graphics.drawable.Drawable
+                        val incoming = chain.getArg(0) as? android.graphics.RenderEffect
+                        val replacement = if (drawable != null && incoming != null) {
+                            runCatching { NativeLauncherGlass.interceptBackdropRenderEffect(drawable, incoming) }
+                                .onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher setBackdropRenderEffect intercept failed", it) }
+                                .getOrDefault(incoming)
+                        } else incoming
+                        if (replacement !== incoming) {
+                            chain.proceed(arrayOf(replacement, chain.getArg(1)))
+                        } else {
+                            chain.proceed()
+                        }
+                    }
+                }
                 hookLog(Log.INFO, "GlassSoundbar", "Launcher RenderEffectDrawable liquid glass hook installed")
             }.onFailure { hookLog(Log.INFO, "GlassSoundbar", "Launcher RenderEffectDrawable hook unavailable: ${it.message}") }
             runCatching {
@@ -636,6 +656,21 @@ class SoundbarModule : XposedModule() {
                                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "CategoryTab liquid glass sync failed", it) }
                         }
                         chain.proceed()
+                    }
+                }
+                segmentLayoutClass.declaredMethods.filter {
+                    (it.name == "onAttachedToWindow" && it.parameterCount == 0) ||
+                        ((it.name == "setMaterialEffectEnabled" || it.name == "setIsDrawMaterialEffect") &&
+                            it.parameterTypes.contentEquals(arrayOf(Boolean::class.javaPrimitiveType)))
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        val tabView = chain.thisObject as? android.view.View
+                        if (tabView != null && categoryTabClass.isInstance(tabView)) {
+                            runCatching { NativeLauncherGlass.syncCategoryTabGlass(tabView, force = true) }
+                                .onFailure { ModuleDebugLog.w("GlassSoundbar", "CategoryTab liquid glass rebind failed", it) }
+                        }
+                        result
                     }
                 }
                 hookLog(Log.INFO, "GlassSoundbar", "Launcher OplusAllAppCategoryTabView liquid glass hook installed")

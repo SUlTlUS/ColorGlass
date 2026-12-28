@@ -822,13 +822,84 @@ internal object NativeLauncherGlass {
         }
     }.getOrNull()
 
+    private val inInternalBackdropBind = ThreadLocal<Boolean>()
+
+    private inline fun <T> withInternalBackdropBind(block: () -> T): T {
+        val previous = inInternalBackdropBind.get() == true
+        inInternalBackdropBind.set(true)
+        return try {
+            block()
+        } finally {
+            if (previous) inInternalBackdropBind.set(true) else inInternalBackdropBind.remove()
+        }
+    }
+
+    /**
+     * Intercepts launcher-initiated RenderEffectDrawable.setBackdropRenderEffect calls (such as
+     * refreshAllCategoryEffectDrawableParam, updateBounds, apply, copy, and blend updates) so
+     * stock blur never overwrites our Liquid Glass effect for even a single frame.
+     */
+    fun interceptBackdropRenderEffect(drawable: Drawable, incoming: RenderEffect): RenderEffect {
+        if (inInternalBackdropBind.get() == true) return incoming
+        val host = field(drawable, "view") as? View
+            ?: resolveHostView(drawable)
+            ?: entries[drawable]?.owner?.get()
+            ?: return incoming
+        val context = host.context ?: resolveWeakContext(drawable) ?: return incoming
+        val settings = PanelSettings.read(context)
+        val feature = if (isRecentsClearHost(host)) LiquidGlassFeature.RECENTS else LiquidGlassFeature.LAUNCHER
+        val featureEnabled = if (feature == LiquidGlassFeature.RECENTS) {
+            settings.recentsLiquidGlass
+        } else {
+            settings.launcherLiquidGlass
+        }
+        if (!settings.enabled || !featureEnabled) {
+            detachTrackingOnly(drawable)
+            return incoming
+        }
+        if (feature == LiquidGlassFeature.LAUNCHER) {
+            if (field(drawable, "mBlurNode") !is RenderNode) return incoming
+            val entry = track(host, drawable, layer = false)
+            if (incoming !== entry.backdropGlass) {
+                entry.originalRenderEffect = incoming
+                entry.hasOriginalRenderEffect = true
+            }
+            val bounds = drawable.bounds
+            if (!bounds.isEmpty && bounds.width() > 1 && bounds.height() > 1) {
+                attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
+                val glass = NativeLiquidGlass.backdropEffect(drawable)
+                if (glass != null) {
+                    entry.backdropGlass = glass
+                    return glass
+                }
+            }
+            return entry.backdropGlass ?: incoming
+        }
+        val entry = entries[drawable] ?: return incoming
+        if (incoming !== entry.appliedRenderEffect) {
+            entry.originalRenderEffect = incoming
+            entry.hasOriginalRenderEffect = true
+        }
+        return entry.appliedRenderEffect ?: incoming
+    }
+
+    private fun detachTrackingOnly(drawable: Drawable) {
+        val entry = entries.remove(drawable)
+        entry?.dispose()
+        if (entry != null || NativeLiquidGlass.isDirectBlurTarget(drawable)) {
+            NativeLiquidGlass.detachDrawable(drawable)
+        }
+    }
+
     private fun detachIfTracked(drawable: Drawable) {
         val entry = entries.remove(drawable)
         if (entry != null) {
             if (entry.hasOriginalRenderEffect) {
                 runCatching {
                     val mode = field(drawable, "mBackdropMode") as? Int ?: 1
-                    Reflect.call(drawable, "setBackdropRenderEffect", entry.originalRenderEffect, mode)
+                    withInternalBackdropBind {
+                        Reflect.call(drawable, "setBackdropRenderEffect", entry.originalRenderEffect, mode)
+                    }
                 }
             }
             val originalRadius = entry.originalLayerBlurRadius
@@ -847,7 +918,9 @@ internal object NativeLauncherGlass {
 
     private fun bindBackdropEffect(drawable: Drawable, effect: RenderEffect) {
         val mode = field(drawable, "mBackdropMode") as? Int ?: 1
-        Reflect.call(drawable, "setBackdropRenderEffect", effect, mode)
+        withInternalBackdropBind {
+            Reflect.call(drawable, "setBackdropRenderEffect", effect, mode)
+        }
     }
 
     private fun syncBackdropGlass(drawable: Drawable, entry: Entry): Boolean = runCatching {
@@ -886,7 +959,9 @@ internal object NativeLauncherGlass {
                 RenderEffect.createBlurEffect(normalizedPx, normalizedPx, Shader.TileMode.CLAMP)
             }
             val mode = field(drawable, "mBackdropMode") as? Int ?: 1
-            Reflect.call(drawable, "setBackdropRenderEffect", nextEffect, mode)
+            withInternalBackdropBind {
+                Reflect.call(drawable, "setBackdropRenderEffect", nextEffect, mode)
+            }
             entry.appliedRenderEffect = nextEffect
             entry.appliedRenderBlurPx = normalizedPx
         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "RenderEffectDrawable blur radius sync failed", it) }
@@ -1022,6 +1097,7 @@ internal object NativeLauncherGlass {
         var lastRadius: Float = -1f,
         var lastProgress: Float = -1f,
         var lastNight: Boolean? = null,
+        var appliedEffect: RenderEffect? = null,
         var layoutListener: View.OnLayoutChangeListener? = null,
         var savedOutlineProvider: ViewOutlineProvider? = null,
         var savedClipToOutline: Boolean? = null,
@@ -1062,6 +1138,7 @@ internal object NativeLauncherGlass {
         if (progress <= 0.01f) {
             if (state.lastProgress > 0.01f) {
                 applyBackdropRenderEffect(view, null)
+                state.appliedEffect = null
                 state.lastProgress = 0f
             }
             return true
@@ -1070,7 +1147,7 @@ internal object NativeLauncherGlass {
         return true
     }
 
-    fun syncCategoryTabGlass(view: View) {
+    fun syncCategoryTabGlass(view: View, force: Boolean = false) {
         val context = view.context ?: return
         val settings = PanelSettings.read(context)
         if (!settings.enabled || !settings.launcherLiquidGlass) {
@@ -1091,7 +1168,7 @@ internal object NativeLauncherGlass {
             view.clipToOutline = true
         }
         ensureDrawerLayoutListener(view, state)
-        applyDrawerButtonEffect(view, state, settings)
+        applyDrawerButtonEffect(view, state, settings, force = force)
     }
 
     private fun ensureDrawerLayoutListener(view: View, state: DrawerButtonState) {
@@ -1102,7 +1179,7 @@ internal object NativeLauncherGlass {
             val settings = PanelSettings.read(ctx)
             if (settings.enabled && settings.launcherLiquidGlass) {
                 if (current.progress > 0.01f) {
-                    applyDrawerButtonEffect(v, current, settings)
+                    applyDrawerButtonEffect(v, current, settings, force = current.isCategoryTab)
                 }
             } else {
                 detachDrawerButton(v, clearEffect = current.isCategoryTab)
@@ -1122,7 +1199,12 @@ internal object NativeLauncherGlass {
         }
     }
 
-    private fun applyDrawerButtonEffect(view: View, state: DrawerButtonState, settings: PanelSettings) {
+    private fun applyDrawerButtonEffect(
+        view: View,
+        state: DrawerButtonState,
+        settings: PanelSettings,
+        force: Boolean = false,
+    ) {
         if (view.width <= 1 || view.height <= 1) return
         val pillRect = Rect()
         val radius = resolveDrawerPillRectAndRadius(view, pillRect)
@@ -1134,6 +1216,9 @@ internal object NativeLauncherGlass {
             abs(state.lastProgress - state.progress) <= 0.01f &&
             state.lastNight == night
         ) {
+            if (force) {
+                state.appliedEffect?.let { applyBackdropRenderEffect(view, it) }
+            }
             return
         }
         val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
@@ -1153,6 +1238,7 @@ internal object NativeLauncherGlass {
             scope = LiquidGlassScope.LAUNCHER,
         )
         applyBackdropRenderEffect(view, effect)
+        state.appliedEffect = effect
         state.lastSettings = settings
         state.lastRect.set(pillRect)
         state.lastRadius = radius

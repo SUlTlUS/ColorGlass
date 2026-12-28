@@ -16,6 +16,7 @@
 | `SystemUI.apk` | `com.android.systemui` | `17.99.02.1020` | `179902` | `PLATFORM_BLUR`（平台模糊） | 来自 `17.0.2.300` `system_ext.img`（Find X9 Ultra / OnePlus 15R，SHA-256 `97c79006…`）；全部 41 个非旧契约核心类与 `OplusVolumeDialogView$initODICaptionsH$1.sideAccessoryHosts()` 命中 |
 | `SystemUI.apk` | `com.android.systemui` | `17.99.02` | — | `PLATFORM_BLUR` / `LEGACY_DYNAMIC_BLUR` | 见下方 `2026-10-05` 历史对比记录 |
 | `SystemUIPlugin.apk` | `com.oplus.systemui.plugins` | `17.000.002` | `17000002` | `r8.t41.l`、`InstantContainer`（`h`/`q`） | 来自 `17.0.2.302` 与 `17.0.2.300`（Find X9 Ultra）`system_ext.img`（SHA-256 完全一致：`7ea667f2…`）；全部 Hook 契约直接匹配 |
+| `OplusLauncher.apk` | `com.android.launcher` | `17.6.5` | `170060005` | `v/G/l/e` + `H`/`c`（`defpackage.ws0` → `com.oplus.posteffect.drawable.b.n(qt0, b34)` → `is0` → `a`） | 快路径 1（SHA-256 `898d63df…`）；`zi0.a → lf2(a: Bitmap, b: boolean)`、`qt0` 为 `BlurParam` 且 `c` 为 `blurRadius`；`RenderEffectDrawable`（含 `type=13` 分类路径 `refreshAllCategoryEffectDrawableParam`）、`OplusAllAppCategoryTabView`、`AllAppsBlurUtils`、`BlurUtils.getBlurColorParams(Context)` 均匹配 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.3` | `170060003` | `v/G/l/e` + `H`/`c`（`defpackage.ls0` → `com.oplus.posteffect.drawable.b` → `a`） | 来自 `17.0.2.302` `system_ext.img`；与 `17.6.4` 快路径完全一致 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.4` | `170060004` | `v/G/l/e` + `H`/`c`（`defpackage.is0`、`com.oplus.posteffect.drawable.b.n(et0, g34)` → `a`） | 快路径 1；已由 `17.0.2.300` `system_ext.img`（Find X9 Ultra，SHA-256 `c612d59a…`）通过 REA 核对，`pi0.a → af2(a: Bitmap, b: boolean)`、`et0` 无参构造且 `c` 为 `blurRadius` |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.5.5` | — | `q/B/k/d` + `H`/`c` | 快路径 2 |
@@ -88,10 +89,10 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 | 目标类 | Hook 方法 |
 | --- | --- |
 | `com.android.launcher3.uioverrides.states.blurdrawable.LayerBlurDrawable` | `draw(Canvas)`（`mBlurDrawable` 为底层模糊 Drawable，如 `17.6.3` 中的 `defpackage.ls0` → `com.oplus.posteffect.drawable.b` → `a`） |
-| `com.android.launcher3.uioverrides.states.blurdrawable.RenderEffectDrawable` | `draw(Canvas)`（配合 `mRenderEffect`、`mBackdropMode`、`setBackdropRenderEffect`） |
+| `com.android.launcher3.uioverrides.states.blurdrawable.RenderEffectDrawable` | `draw(Canvas)`、`setBackdropRenderEffect(RenderEffect, int)`（配合 `mRenderEffect`、`mBackdropMode` 防止分类与文件夹刷新时短暂覆写为原生模糊） |
 | `com.android.launcher3.allapps.search.AllAppsBlurUtils` | `setBlurProgress(View, float)` |
 | `com.android.launcher3.allapps.OplusAllAppCategoryTabView` | `getCustomBackgroundPaint()` |
-| `com.coui.appcompat.segmentbutton.COUISegmentButtonLayout` | `onDraw(Canvas)` |
+| `com.coui.appcompat.segmentbutton.COUISegmentButtonLayout` | `onDraw(Canvas)`、`onAttachedToWindow()`、`setMaterialEffectEnabled(boolean)`、`setIsDrawMaterialEffect(boolean)` |
 
 ### 2. 后台管理清除按钮识别（`NativeLauncherGlass.isRecentsClearHost`）
 
