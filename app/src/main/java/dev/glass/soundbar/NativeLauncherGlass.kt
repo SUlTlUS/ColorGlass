@@ -455,7 +455,7 @@ internal object NativeLauncherGlass {
             // ColorOS maps one window-sized backdrop image onto the canvas the node is drawn into.
             // Inside a folder-sized effect layer the whole wallpaper is squeezed into the folder,
             // so the glass has to be the node's own backdrop effect, drawn directly like stock.
-            if (!syncBackdropGlass(drawable, entry, settings, feature)) return false
+            if (!syncBackdropGlass(drawable, entry)) return false
             canvas.drawRenderNode(blurNode)
             return true
         }
@@ -847,19 +847,13 @@ internal object NativeLauncherGlass {
         Reflect.call(drawable, "setBackdropRenderEffect", effect, mode)
     }
 
-    private fun syncBackdropGlass(
-        drawable: Drawable,
-        entry: Entry,
-        settings: PanelSettings,
-        feature: LiquidGlassFeature,
-    ): Boolean = runCatching {
+    private fun syncBackdropGlass(drawable: Drawable, entry: Entry): Boolean = runCatching {
         val current = field(drawable, "mRenderEffect") as? RenderEffect
         if (!entry.hasOriginalRenderEffect) {
             entry.originalRenderEffect = current
             entry.hasOriginalRenderEffect = true
         }
-        val blurPx = settings.forFeature(feature).effectiveOpticalParams(settings.glassStyle).blurRadius.toFloat()
-        val glass = NativeLiquidGlass.backdropEffect(drawable, blurPx) ?: return@runCatching false
+        val glass = NativeLiquidGlass.backdropEffect(drawable) ?: return@runCatching false
         if (current !== glass) bindBackdropEffect(drawable, glass)
         entry.backdropGlass = glass
         true

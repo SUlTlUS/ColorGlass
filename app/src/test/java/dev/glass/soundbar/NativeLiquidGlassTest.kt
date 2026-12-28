@@ -715,4 +715,12 @@ class NativeLiquidGlassTest {
         assertEquals(0.5f, reset.forFeature(LiquidGlassFeature.NOTIFICATION).shadeOverlayOpacity, 0.001f)
         assertTrue(reset.hasFeatureOverride(LiquidGlassFeature.LAUNCHER))
     }
+
+    @Test fun platformBackdropShaderUsesRomInputContract() {
+        val shader = LiquidGlassPlatformBackdropShader
+        assertTrue(shader.contains("uniform shader uniBDFBitmap;"))
+        assertTrue(shader.contains("uniform float3x3 uMatrix;"))
+        assertTrue(shader.contains("uniform float4 uMatrixParams;"))
+        assertTrue(!shader.contains("content.eval") && !shader.contains("uniform shader content"))
+    }
 }

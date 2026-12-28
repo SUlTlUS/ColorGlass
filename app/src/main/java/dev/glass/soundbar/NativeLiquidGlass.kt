@@ -54,7 +54,6 @@ internal object NativeLiquidGlass {
     ) {
         var lastState: ShaderState? = null
         var backdropEffect: RenderEffect? = null
-        var backdropBlurPx = Float.NaN
         fun obtainShader(style: LiquidGlassStyle): RuntimeShader? = obtainSharedShader(style)
 
         fun markFailed(style: LiquidGlassStyle) {
@@ -83,6 +82,25 @@ internal object NativeLiquidGlass {
             failed27 = true
             sharedShader27 = null
         }
+    }
+
+    private var backdropShader: RuntimeShader? = null
+    private var backdropShaderFailed = false
+
+    private fun obtainBackdropShader(): RuntimeShader? {
+        if (backdropShader == null && !backdropShaderFailed) {
+            backdropShader = runCatching {
+                RuntimeShader(LiquidGlassPlatformBackdropShader).apply {
+                    // Stock materials start from identity; the ROM supplies the real values.
+                    setFloatUniform("uMatrix", floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f))
+                    setFloatUniform("uMatrixParams", 1f, 1f, 0f, 0f)
+                }
+            }.onFailure {
+                backdropShaderFailed = true
+                ModuleDebugLog.e("GlassSoundbar", "Backdrop glass shader compile failed", it)
+            }.getOrNull()
+        }
+        return backdropShader
     }
 
     fun prewarmShaders() {
@@ -669,14 +687,14 @@ internal object NativeLiquidGlass {
      * Glass for a node with a platform backdrop, applied as that node's backdrop effect. The same
      * instance is returned until its parameters change, so callers can detect a replaced effect.
      */
-    fun backdropEffect(drawable: Drawable, blurPx: Float): RenderEffect? {
+    fun backdropEffect(drawable: Drawable): RenderEffect? {
         val target = targets[drawable] ?: return null
         val host = target.host.get() ?: return null
         val w = drawable.bounds.width().toFloat()
         val h = drawable.bounds.height().toFloat()
         if (w <= 1f || h <= 1f) return null
         val renderer = renderers.getOrPut(drawable) { Renderer() }
-        val shader = renderer.obtainShader(target.style) ?: return null
+        val shader = obtainBackdropShader() ?: return null
         val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
         val state = ShaderState(
             style = target.style,
@@ -699,7 +717,7 @@ internal object NativeLiquidGlass {
             opticalParams = target.opticalParams,
         )
         renderer.backdropEffect?.let { current ->
-            if (renderer.lastState == state && renderer.backdropBlurPx == blurPx) return current
+            if (renderer.lastState == state) return current
         }
         bindIos27Shader(
             shader = shader,
@@ -712,14 +730,9 @@ internal object NativeLiquidGlass {
             target = target,
             sampledTintArgb = state.sampledTintArgb,
         )
-        val glass = RenderEffect.createRuntimeShaderEffect(shader, "content")
-        val effect = if (blurPx >= 0.5f) {
-            RenderEffect.createChainEffect(glass, RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
-        } else {
-            glass
-        }
+        // The ROM image is already blurred, and it must reach the shader without a chained effect.
+        val effect = RenderEffect.createRuntimeShaderEffect(shader, PlatformBackdropInput)
         renderer.lastState = state
-        renderer.backdropBlurPx = blurPx
         renderer.backdropEffect = effect
         return effect
     }
