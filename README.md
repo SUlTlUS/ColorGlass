@@ -4,7 +4,7 @@
 
 面向 ColorOS 17 的 LSPosed 增强模块，在保留原生交互体验的同时，定制音量面板、快捷操作与系统级液态玻璃视觉效果。
 
-![Platform](https://img.shields.io/badge/Platform-ColorOS%2017%20%7C%20Android%2013%2B-3DDC84?logo=android&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-ColorOS%2017-3DDC84?logo=android&logoColor=white)
 ![Framework](https://img.shields.io/badge/Framework-LSPosed-6C5CE7)
 ![UI](https://img.shields.io/badge/UI-LiquidGlassUI-0A84FF)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue)
@@ -41,7 +41,7 @@
 
 ## 使用要求
 
-- **系统**：ColorOS 17（Android 13 及以上）
+- **系统**：ColorOS 17
 - **环境**：已获取 Root 权限并安装 LSPosed 框架
 
 > 模块依赖系统内部界面结构，不同机型或系统更新后可能需要适配。
