@@ -96,6 +96,7 @@ internal object NativeLauncherGlass {
                 return true
             }
             val bounds = drawable.bounds
+            if (BuildConfig.DEBUG && view.isShown) LauncherGlassDiagnostics.observe("frame", view, drawable)
             if (!view.isShown || bounds.isEmpty) {
                 if (visible) cancel(view)
                 visible = false
@@ -358,6 +359,7 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = true)
+        if (BuildConfig.DEBUG) LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
         val blurDrawable = field(drawable, "mBlurDrawable") as? Drawable ?: return false
@@ -420,6 +422,7 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = false)
+        if (BuildConfig.DEBUG) LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getMBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
 
