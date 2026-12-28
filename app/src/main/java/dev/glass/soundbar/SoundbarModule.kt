@@ -1871,6 +1871,33 @@ class SoundbarModule : XposedModule() {
                     }
                 }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS footer hook unavailable", it) }
+            runCatching {
+                val oneXOneTile = Class.forName(
+                    "com.oplus.systemui.plugins.qs.customize.view.tile.OplusQSResizeableTileViewOneXOne",
+                    false,
+                    param.classLoader,
+                )
+                val syncNames = setOf("onOutlineUpdate", "onDrawableUpdate", "onAttachedToWindow")
+                oneXOneTile.declaredMethods.filter { it.name in syncNames }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            (chain.thisObject as? android.view.View)?.let { NativeControlCenterTiles.syncTileView(it) }
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Round small tile sync failed", it) }
+                        result
+                    }
+                }
+                oneXOneTile.declaredMethods.firstOrNull {
+                    it.name == "getCornerWeight" && it.parameterCount == 0
+                }?.let { method ->
+                    hook(method).intercept { chain ->
+                        val clear = runCatching {
+                            (chain.thisObject as? android.view.View)?.let(NativeControlCenterTiles::shouldClearCornerWeight) == true
+                        }.getOrDefault(false)
+                        if (clear) null else chain.proceed()
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Round small tile hook unavailable", it) }
             val blurDrawable = Class.forName("com.oplusos.systemui.common.blurability.drawable.AutoBlurDrawable", false, param.classLoader)
             blurDrawable.declaredMethods.filter { it.name == "draw" && it.parameterCount == 1 }.forEach { method ->
                 hook(method).intercept { chain ->

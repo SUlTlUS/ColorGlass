@@ -298,4 +298,64 @@ class LockscreenNotificationRoutingTest {
             ControlCenterHeaderPolicy.resolveVisibility(false, 4, null),
         )
     }
+
+    @Test fun controlCenterSmallTilePolicyTargetsOnlySquareSmallTiles() {
+        val disabled = PanelSettings(enabled = true, controlCenterRoundSmallTiles = false)
+        assertFalse(ControlCenterSmallTilePolicy.isEnabled(disabled))
+        val globalOff = PanelSettings(enabled = false, controlCenterRoundSmallTiles = true)
+        assertFalse(ControlCenterSmallTilePolicy.isEnabled(globalOff))
+        val enabled = PanelSettings(enabled = true, controlCenterRoundSmallTiles = true)
+        assertTrue(ControlCenterSmallTilePolicy.isEnabled(enabled))
+
+        assertTrue(
+            ControlCenterSmallTilePolicy.isSmallTileHost(
+                listOf("com.oplus.systemui.plugins.qs.customize.view.tile.OplusQSResizeableTileViewOneXOne"),
+                180f,
+                180f,
+            ),
+        )
+        assertTrue(
+            ControlCenterSmallTilePolicy.isSmallTileHost(
+                listOf("com.oplus.systemui.qs.scenario.ui.template.ScenarioTileViewOneXOne"),
+                172f,
+                180f,
+            ),
+        )
+        assertTrue(
+            ControlCenterSmallTilePolicy.isSmallTileHost(
+                listOf("com.oplus.systemui.qs.tileimpl.OplusQSTileViewImpl"),
+                180f,
+                180f,
+            ),
+        )
+        assertFalse(
+            ControlCenterSmallTilePolicy.isSmallTileHost(
+                listOf("com.oplus.systemui.qs.tileimpl.OplusQSTileViewImpl"),
+                380f,
+                180f,
+            ),
+        )
+        for (excluded in listOf(
+            "com.oplus.systemui.plugins.qs.customize.view.tile.OplusQSResizeableTileViewTwoXOne",
+            "com.oplus.systemui.plugins.qs.customize.view.tile.OplusQSResizeableTileViewTwoXTwo",
+            "com.oplus.systemui.qs.base.tile.OplusQSHighlightTileView",
+            "com.oplus.systemui.qs.media.OplusQsNormalMediaPanelView",
+            "com.oplus.systemui.plugins.qs.quickentrance.ui.view.OplusQSQuickEntranceContainerView",
+            "com.oplus.systemui.qs.base.seek.OplusQsVerticalSeekBar",
+            "com.oplus.systemui.qs.mydevice.MyDevicePanel",
+            "com.oplus.systemui.qs.detail.OplusQSDetailView",
+        )) {
+            assertFalse(
+                "Expected excluded class $excluded",
+                ControlCenterSmallTilePolicy.isSmallTileHost(
+                    listOf(
+                        "com.oplus.systemui.qs.tileimpl.OplusQSTileViewImpl",
+                        excluded,
+                    ),
+                    180f,
+                    180f,
+                ),
+            )
+        }
+    }
 }

@@ -218,6 +218,7 @@ internal object NativeLiquidGlass {
         var opacityScale: Float = 1f,
         var scope: LiquidGlassScope = LiquidGlassScope.VOLUME,
         var opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
+        var forceCapsule: Boolean = false,
     )
 
     private val renderers = WeakHashMap<Drawable, Renderer>()
@@ -268,6 +269,7 @@ internal object NativeLiquidGlass {
         scope: LiquidGlassScope = LiquidGlassScope.LOCKSCREEN,
         radiusDp: Int = 0,
         opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
+        forceCapsule: Boolean = false,
     ): Boolean {
         val existing = targets[drawable]
         if (existing != null) {
@@ -357,6 +359,7 @@ internal object NativeLiquidGlass {
         scope: LiquidGlassScope = LiquidGlassScope.VOLUME,
         radiusDp: Int = 0,
         opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
+        forceCapsule: Boolean = false,
     ): Boolean {
         return runCatching {
             val config = runCatching { Reflect.call(proxy, "getBlurConfig") }.getOrNull() ?: return@runCatching false
@@ -415,6 +418,7 @@ internal object NativeLiquidGlass {
                 existing.opacityScale = opacityScale
                 existing.scope = scope
                 existing.opticalParams = opticalParams
+                existing.forceCapsule = forceCapsule
             } else {
                 targets[drawable] = SurfaceTarget(
                     host = WeakReference(host),
@@ -432,6 +436,7 @@ internal object NativeLiquidGlass {
                     opacityScale = opacityScale,
                     scope = scope,
                     opticalParams = opticalParams,
+                    forceCapsule = forceCapsule,
                 )
             }
             renderers[drawable]?.lastState = null
@@ -927,6 +932,7 @@ internal object NativeLiquidGlass {
         if (target.scope == LiquidGlassScope.LAUNCHER) {
             return LiquidGlassParams.launcherCornerRadius(width, height, density, target.fixedRadius, target.radiusDp)
         }
+        if (target.forceCapsule) return min(width, height) * 0.5f
         target.fixedRadius?.takeIf { it > 0f }?.let { return it.coerceAtMost(min(width, height) * 0.5f) }
         val capsule = min(width, height) * 0.5f
         if (target.scope == LiquidGlassScope.LOCKSCREEN) {

@@ -1427,6 +1427,10 @@ internal object NativeSystemUiGlass {
                 val host = entry.host?.get() ?: return
                 val proxy = entry.proxy ?: return
                 val settings = PanelSettings.read(host.context)
+                val smallTile = NativeControlCenterTiles.findSmallTileAncestor(host)
+                if (smallTile != null) {
+                    NativeControlCenterTiles.syncTileView(smallTile, settings)
+                }
                 if (settings.enabled && isControlCenterSurfaceEnabled(settings, host)) {
                     if (entry.lastSettings == settings &&
                         NativeLiquidGlass.isAttached(drawable)) return
@@ -1439,6 +1443,7 @@ internal object NativeSystemUiGlass {
                         if (night) settings.liquidPanelDarkTone else settings.liquidPanelTone
                     }
                     val eff = settings.forFeature(LiquidGlassFeature.CONTROL_CENTER)
+                    val forceCapsule = smallTile != null && ControlCenterSmallTilePolicy.isEnabled(settings)
                     if (NativeLiquidGlass.attachWithProxy(
                             host = host,
                             drawable = drawable,
@@ -1454,6 +1459,7 @@ internal object NativeSystemUiGlass {
                             opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
                             scope = LiquidGlassScope.CONTROL_CENTER,
                             radiusDp = settings.glassCornerRadiusDp,
+                            forceCapsule = forceCapsule,
                         )) {
                         entry.lastSettings = settings
                         ensureMotionTracker(host, drawable)

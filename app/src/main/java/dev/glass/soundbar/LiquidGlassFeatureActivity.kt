@@ -235,10 +235,11 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                 Ios27ListSection {
                                     val toggleRows = buildList<Int> {
                                         add(0)
+                                        add(1)
                                         if (settings.controlCenterLiquidGlass) {
-                                            add(1)
                                             add(2)
                                             add(3)
+                                            add(4)
                                         }
                                     }
                                     SettingsListRows(toggleRows) { idx ->
@@ -248,10 +249,14 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                                 checked = settings.controlCenterLiquidGlass,
                                             ) { saveSettings(settings.copy(controlCenterLiquidGlass = it)) }
                                             1 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_round_small_tiles),
+                                                checked = settings.controlCenterRoundSmallTiles,
+                                            ) { saveSettings(settings.copy(controlCenterRoundSmallTiles = it)) }
+                                            2 -> SettingSwitchRow(
                                                 title = stringResource(R.string.switch_control_center_top_buttons_glass),
                                                 checked = settings.controlCenterTopButtonsGlass,
                                             ) { saveSettings(settings.copy(controlCenterTopButtonsGlass = it)) }
-                                            2 -> SettingSwitchRow(
+                                            3 -> SettingSwitchRow(
                                                 title = stringResource(R.string.switch_control_center_sliders_and_devices_glass),
                                                 checked = settings.controlCenterSlidersAndDevicesGlass,
                                             ) { saveSettings(settings.copy(controlCenterSlidersAndDevicesGlass = it)) }

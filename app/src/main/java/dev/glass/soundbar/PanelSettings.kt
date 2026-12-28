@@ -158,6 +158,7 @@ internal data class PanelSettings(
     val fluidCloudLiquidGlass: Boolean = false,
     val fluidCloudTopGradient: Boolean = true,
     val controlCenterLiquidGlass: Boolean = false,
+    val controlCenterRoundSmallTiles: Boolean = false,
     val controlCenterTopButtonsGlass: Boolean = true,
     val controlCenterSlidersAndDevicesGlass: Boolean = true,
     val controlCenterSecondaryPagesGlass: Boolean = true,
@@ -479,6 +480,7 @@ internal data class PanelSettings(
                         c.getColumnIndex("fluid_cloud_liquid_glass").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("fluid_cloud_top_gradient").let { it < 0 || c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_liquid_glass").let { it >= 0 && c.getInt(it) != 0 },
+                        c.getColumnIndex("control_center_round_small_tiles").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_top_buttons_glass").let { it < 0 || c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_sliders_and_devices_glass").let { it < 0 || c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_secondary_pages_glass").let { it < 0 || c.getInt(it) != 0 },
@@ -576,6 +578,7 @@ internal data class PanelSettings(
             p["fluid_cloud_liquid_glass"] as? Boolean ?: false,
             p["fluid_cloud_top_gradient"] as? Boolean ?: true,
             p["control_center_liquid_glass"] as? Boolean ?: false,
+            p["control_center_round_small_tiles"] as? Boolean ?: false,
             p["control_center_top_buttons_glass"] as? Boolean ?: true,
             p["control_center_sliders_and_devices_glass"] as? Boolean ?: true,
             p["control_center_secondary_pages_glass"] as? Boolean ?: true,
@@ -661,6 +664,7 @@ internal data class PanelSettings(
                 .putBoolean("fluid_cloud_liquid_glass", settings.fluidCloudLiquidGlass)
                 .putBoolean("fluid_cloud_top_gradient", settings.fluidCloudTopGradient)
                 .putBoolean("control_center_liquid_glass", settings.controlCenterLiquidGlass)
+                .putBoolean("control_center_round_small_tiles", settings.controlCenterRoundSmallTiles)
                 .putBoolean("control_center_top_buttons_glass", settings.controlCenterTopButtonsGlass)
                 .putBoolean("control_center_sliders_and_devices_glass", settings.controlCenterSlidersAndDevicesGlass)
                 .putBoolean("control_center_secondary_pages_glass", settings.controlCenterSecondaryPagesGlass)
@@ -1024,7 +1028,7 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
+        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_round_small_tiles", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
             addRow(arrayOf<Any?>(
                 if (settings.enabled) 1 else 0,
                 if (settings.safeMode) 1 else 0,
@@ -1077,6 +1081,7 @@ class SettingsProvider : ContentProvider() {
                 if (settings.fluidCloudLiquidGlass) 1 else 0,
                 if (settings.fluidCloudTopGradient) 1 else 0,
                 if (settings.controlCenterLiquidGlass) 1 else 0,
+                if (settings.controlCenterRoundSmallTiles) 1 else 0,
                 if (settings.controlCenterTopButtonsGlass) 1 else 0,
                 if (settings.controlCenterSlidersAndDevicesGlass) 1 else 0,
                 if (settings.controlCenterSecondaryPagesGlass) 1 else 0,

@@ -316,6 +316,17 @@ class PanelSettingsTest {
         assertEquals(0x6DD4D4D4, restored.volumePercentageColor)
     }
 
+    @Test fun controlCenterRoundSmallTilesDefaultsOffAndSurvivesBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.controlCenterRoundSmallTiles)
+
+        val enabled = PanelSettings.fromValues(mapOf("control_center_round_small_tiles" to true))
+        assertTrue(enabled.controlCenterRoundSmallTiles)
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(enabled)).getOrThrow()
+        assertTrue(restored.controlCenterRoundSmallTiles)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()
