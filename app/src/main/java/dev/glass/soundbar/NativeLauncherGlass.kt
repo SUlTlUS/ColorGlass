@@ -102,6 +102,7 @@ internal object NativeLauncherGlass {
                 return true
             }
             val bounds = drawable.bounds
+            if (view.isShown) LauncherGlassDiagnostics.observe("frame", view, drawable)
             if (wallpaper == null) {
                 // Pages and lists move folders without redrawing them.
                 if (view.isShown && !bounds.isEmpty) fitBackdrop(view, drawable, bounds)
@@ -409,6 +410,7 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = true)
+        LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
         val blurDrawable = field(drawable, "mBlurDrawable") as? Drawable ?: return false
@@ -471,6 +473,7 @@ internal object NativeLauncherGlass {
             return false
         }
         val entry = track(host, drawable, layer = false)
+        LauncherGlassDiagnostics.observe("draw", host, drawable)
         val blurAlpha = readBlurAlpha(drawable, "getMBlurAlpha")
         if (blurAlpha <= 0.01f || drawable.alpha <= 2) return false
 
