@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -23,6 +24,8 @@ import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -39,6 +42,9 @@ internal object NativeLauncherGlass {
         private val surface = WeakReference(drawable)
         private val wallpaper = if (layer) RenderNode("SoundbarWallpaper") else null
         private val location = IntArray(2)
+        private val toRoot = Matrix()
+        private val fromRoot = Matrix()
+        private val screen = RectF()
         private var recordedWidth = -1
         private var recordedHeight = -1
         private var left = Int.MIN_VALUE
@@ -66,14 +72,14 @@ internal object NativeLauncherGlass {
         }
 
         override fun onViewAttachedToWindow(view: View) {
-            if (wallpaper != null) view.viewTreeObserver.addOnPreDrawListener(this)
+            view.viewTreeObserver.addOnPreDrawListener(this)
             observing = true
         }
 
         override fun onViewDetachedFromWindow(view: View) {
             observing = false
+            view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
             if (wallpaper != null) {
-                view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
                 wallpaper.discardDisplayList()
                 recordedWidth = -1
                 recordedHeight = -1
@@ -96,6 +102,11 @@ internal object NativeLauncherGlass {
                 return true
             }
             val bounds = drawable.bounds
+            if (wallpaper == null) {
+                // Pages and lists move folders without redrawing them.
+                if (view.isShown && !bounds.isEmpty) fitBackdrop(view, drawable, bounds)
+                return true
+            }
             if (!view.isShown || bounds.isEmpty) {
                 if (visible) cancel(view)
                 visible = false
@@ -119,6 +130,31 @@ internal object NativeLauncherGlass {
                 view.invalidate()
             }
             return true
+        }
+
+        /**
+         * Observed on ColorOS 17: folders crossing the window edge show the whole wallpaper scaled
+         * into the node instead of the area behind them. Keep the node on the visible part so it always samples what is behind it.
+         */
+        fun fitBackdrop(view: View, drawable: Drawable, bounds: Rect) {
+            val node = field(drawable, "mBlurNode") as? RenderNode ?: return
+            val root = view.rootView
+            toRoot.reset()
+            view.transformMatrixToGlobal(toRoot)
+            if (!toRoot.invert(fromRoot)) return
+            screen.set(0f, 0f, root.width.toFloat(), root.height.toFloat())
+            fromRoot.mapRect(screen)
+            val fitted = visibleBackdropBounds(
+                bounds.left, bounds.top, bounds.right, bounds.bottom,
+                screen.left, screen.top, screen.right, screen.bottom,
+            )
+            val changed = node.setPosition(fitted[0], fitted[1], fitted[2], fitted[3])
+            if (changed && !loggedBackdropFit &&
+                (fitted[2] - fitted[0] != bounds.width() || fitted[3] - fitted[1] != bounds.height())
+            ) {
+                loggedBackdropFit = true
+                ModuleDebugLog.i("GlassSoundbar", "Launcher backdrop fitted to window: bounds=$bounds fitted=${fitted.joinToString()}")
+            }
         }
 
         private fun moveCrop(x: Int, y: Int) {
@@ -197,6 +233,21 @@ internal object NativeLauncherGlass {
             if ((wallpaper != null && !visible) || !view.isAttachedToWindow || !view.isShown) return
             drawable.invalidateSelf()
         }
+    }
+
+    private var loggedBackdropFit = false
+
+    /** Part of the drawable inside the window; the full bounds when nothing is visible. */
+    internal fun visibleBackdropBounds(
+        left: Int, top: Int, right: Int, bottom: Int,
+        screenLeft: Float, screenTop: Float, screenRight: Float, screenBottom: Float,
+    ): IntArray {
+        // Round inward: even one pixel outside the window triggers the ROM fallback.
+        val l = maxOf(left, ceil(screenLeft).toInt())
+        val t = maxOf(top, ceil(screenTop).toInt())
+        val r = minOf(right, floor(screenRight).toInt())
+        val b = minOf(bottom, floor(screenBottom).toInt())
+        return if (l < r && t < b) intArrayOf(l, t, r, b) else intArrayOf(left, top, right, bottom)
     }
 
     private val entries = WeakHashMap<Drawable, Entry>()
@@ -443,6 +494,7 @@ internal object NativeLauncherGlass {
             settings = settings,
             feature = feature,
         )
+        entry.fitBackdrop(host, drawable, bounds)
         return NativeLiquidGlass.draw(drawable, canvas) { targetCanvas ->
             if (blurNode != null) {
                 targetCanvas.drawRenderNode(blurNode)
@@ -800,6 +852,8 @@ internal object NativeLauncherGlass {
     private fun detachIfTracked(drawable: Drawable) {
         val entry = entries.remove(drawable)
         if (entry != null) {
+            // Stock drawing expects the backdrop node at the full drawable bounds.
+            (field(drawable, "mBlurNode") as? RenderNode)?.setPosition(drawable.bounds)
             if (entry.hasOriginalRenderEffect) {
                 runCatching {
                     val mode = field(drawable, "mBackdropMode") as? Int ?: 1
