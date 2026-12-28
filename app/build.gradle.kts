@@ -50,7 +50,9 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("releaseDistribution")
+            }
             versionNameSuffix = "-debug"
         }
         release {
