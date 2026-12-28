@@ -1,3 +1,11 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.util.Properties
@@ -61,6 +69,33 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+    }
+}
+// Mirror default Simplified Chinese strings into values-zh so bilingual devices
+// (e.g. zh-TW, en-US) match Chinese before falling through to values-en.
+abstract class GenerateZhResTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val target = outputDir.get().file("values-zh/strings.xml").asFile
+        target.parentFile.mkdirs()
+        sourceFile.get().asFile.copyTo(target, overwrite = true)
+    }
+}
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<GenerateZhResTask>(
+            "generate${variant.name.replaceFirstChar { it.uppercase() }}ZhStrings",
+        ) {
+            sourceFile.set(layout.projectDirectory.file("src/main/res/values/strings.xml"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(task, GenerateZhResTask::outputDir)
     }
 }
 tasks.withType<KotlinCompile>().configureEach {
