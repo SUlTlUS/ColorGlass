@@ -1860,12 +1860,15 @@ class SoundbarModule : XposedModule() {
                     "updateEverything",
                     "updateUi",
                     "updateActionViews",
+                    "updateQsClockView",
                 )
                 qsFooter.declaredMethods.filter { it.name in targetNames }.forEach { method ->
                     hook(method).intercept { chain ->
                         val result = chain.proceed()
                         runCatching {
-                            (chain.thisObject as? android.view.View)?.let(NativeControlCenterHeader::syncFooter)
+                            val footer = chain.thisObject as? android.view.View ?: return@runCatching
+                            NativeControlCenterHeader.syncFooter(footer)
+                            Reflect.fieldOrNull(footer, "mClockView")?.let(NativeControlCenterClock::refreshClock)
                         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS footer header sync failed", it) }
                         result
                     }
@@ -1898,6 +1901,114 @@ class SoundbarModule : XposedModule() {
                     }
                 }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Round small tile hook unavailable", it) }
+            runCatching {
+                val baseClock = Class.forName(
+                    "com.android.systemui.statusbar.policy.Clock",
+                    false,
+                    param.classLoader,
+                )
+                baseClock.declaredMethods.firstOrNull {
+                    it.name == "applyShowSecondsFromController" &&
+                        it.parameterTypes.contentEquals(arrayOf(Boolean::class.javaPrimitiveType))
+                }?.let { method ->
+                    hook(method).intercept { chain ->
+                        val target = chain.thisObject
+                        if (NativeControlCenterClock.isSupportedClock(target)) {
+                            val stockArg = chain.getArg(0) as Boolean
+                            val effective = runCatching {
+                                NativeControlCenterClock.resolveShowSecondsArg(target as android.view.View, stockArg)
+                            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Header clock show-seconds resolve failed", it) }
+                                .getOrDefault(stockArg)
+                            chain.proceed(arrayOf(effective))
+                        } else {
+                            chain.proceed()
+                        }
+                    }
+                }
+                baseClock.declaredMethods.firstOrNull {
+                    it.name == "getSmallTime" && it.parameterCount == 0
+                }?.let { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        if (result is CharSequence && NativeControlCenterClock.isSupportedClock(chain.thisObject)) {
+                            runCatching {
+                                NativeControlCenterClock.formatSmallTime(chain.thisObject as android.view.View, result)
+                            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Header clock format failed", it) }
+                                .getOrDefault(result)
+                        } else {
+                            result
+                        }
+                    }
+                }
+                baseClock.declaredMethods.firstOrNull {
+                    it.name == "updateClock" && it.parameterCount == 0
+                }?.let { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        if (NativeControlCenterClock.isSupportedClock(chain.thisObject)) {
+                            runCatching {
+                                NativeControlCenterClock.syncShowSeconds(chain.thisObject as android.view.View)
+                            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Header clock sync failed", it) }
+                        }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Header clock base hook unavailable", it) }
+            runCatching {
+                val statClock = Class.forName(
+                    "com.oplus.systemui.statusbar.widget.StatClock",
+                    false,
+                    param.classLoader,
+                )
+                statClock.declaredMethods.filter {
+                    (it.name == "onAttachedToWindow" || it.name == "reloadStatClockDimens" || it.name == "reloadDimens") &&
+                        it.parameterCount == 0
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching { NativeControlCenterClock.refreshClock(chain.thisObject) }
+                            .onFailure { ModuleDebugLog.w("GlassSoundbar", "Status bar clock refresh failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Status bar StatClock hook unavailable", it) }
+            runCatching {
+                val qsClock = Class.forName(
+                    "com.oplus.systemui.qs.widget.OplusQSClock",
+                    false,
+                    param.classLoader,
+                )
+                qsClock.declaredMethods.firstOrNull {
+                    it.name == "onAttachedToWindow" && it.parameterCount == 0
+                }?.let { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching { NativeControlCenterClock.refreshClock(chain.thisObject) }
+                            .onFailure { ModuleDebugLog.w("GlassSoundbar", "QS clock attach refresh failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS clock attach hook unavailable", it) }
+            runCatching {
+                val simpleHeader = Class.forName(
+                    "com.oplus.systemui.separate.OplusQSSimpleHeader",
+                    false,
+                    param.classLoader,
+                )
+                simpleHeader.declaredMethods.filter {
+                    (it.name == "onAttachedToWindow" || it.name == "updateTextColor") && it.parameterCount == 0
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            chain.thisObject?.let { header ->
+                                Reflect.fieldOrNull(header, "clockView")?.let(NativeControlCenterClock::refreshClock)
+                            }
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Simple QS header clock refresh failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Simple QS header clock hook unavailable", it) }
             val blurDrawable = Class.forName("com.oplusos.systemui.common.blurability.drawable.AutoBlurDrawable", false, param.classLoader)
             blurDrawable.declaredMethods.filter { it.name == "draw" && it.parameterCount == 1 }.forEach { method ->
                 hook(method).intercept { chain ->

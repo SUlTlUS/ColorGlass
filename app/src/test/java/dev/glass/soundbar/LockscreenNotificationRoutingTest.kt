@@ -358,4 +358,79 @@ class LockscreenNotificationRoutingTest {
             )
         }
     }
+
+    @Test fun controlCenterClockPolicyFormatsValidatesAndCentersColon() {
+        val enabledSeconds = PanelSettings(enabled = true, controlCenterClockShowSeconds = true)
+        val disabledSeconds = PanelSettings(enabled = true, controlCenterClockShowSeconds = false)
+        val templateSeconds = PanelSettings(enabled = true, controlCenterClockFormat = "HH:mm:ss")
+        val globalOff = PanelSettings(enabled = false, controlCenterClockShowSeconds = true)
+
+        assertTrue(ControlCenterClockPolicy.resolveShowSeconds(enabledSeconds, false))
+        assertTrue(ControlCenterClockPolicy.resolveShowSeconds(templateSeconds, false))
+        assertTrue(ControlCenterClockPolicy.resolveShowSeconds(disabledSeconds, true))
+        assertFalse(ControlCenterClockPolicy.resolveShowSeconds(disabledSeconds, false))
+        assertFalse(ControlCenterClockPolicy.resolveShowSeconds(globalOff, false))
+
+        assertFalse(ControlCenterClockPolicy.templateNeedsSeconds("HH:mm"))
+        assertTrue(ControlCenterClockPolicy.templateNeedsSeconds("HH:mm:ss"))
+        assertFalse(ControlCenterClockPolicy.templateNeedsSeconds("{weather}"))
+
+        assertEquals(100f, ControlCenterClockPolicy.scaledTextSizePx(100f, 1), 0.01f)
+        assertEquals(72f, ControlCenterClockPolicy.scaledTextSizePx(100f, 2), 0.01f)
+        assertEquals(56f, ControlCenterClockPolicy.scaledTextSizePx(100f, 3), 0.01f)
+
+        // 2026-12-28 09:05:07 UTC
+        val fixedMillis = 1798448707000L
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val oshinTemplate = "溫度 {feel}°\nyy:MM:dd\nHH:mm:ss"
+
+        assertEquals(
+            "溫度 1°\n26:12:28\n09:05:07",
+            ControlCenterClockPolicy.formatText(
+                fixedMillis,
+                java.util.Locale.US,
+                utc,
+                "9:05",
+                oshinTemplate,
+                false,
+                ClockWeatherSnapshot(temp = "3", feel = "1"),
+            ),
+        )
+        assertEquals(
+            "溫度 3°\n26:12:28\n09:05:07",
+            ControlCenterClockPolicy.formatText(
+                fixedMillis,
+                java.util.Locale.US,
+                utc,
+                "9:05",
+                oshinTemplate,
+                false,
+                ClockWeatherSnapshot(temp = "3", feel = null),
+            ),
+        )
+        assertEquals(
+            "26:12:28\n09:05:07",
+            ControlCenterClockPolicy.formatText(
+                fixedMillis,
+                java.util.Locale.US,
+                utc,
+                "9:05",
+                oshinTemplate,
+                false,
+                null,
+            ),
+        )
+        assertEquals(
+            "溫度 24°\n26\u223612\u223628\n09\u223605\u223607",
+            ControlCenterClockPolicy.previewFormat(oshinTemplate, true, fixedMillis, java.util.Locale.US, utc),
+        )
+        assertEquals(
+            "9\u223605",
+            ControlCenterClockPolicy.formatText(fixedMillis, java.util.Locale.US, utc, "9:05", "", true),
+        )
+        assertEquals(
+            "09\u223605",
+            ControlCenterClockPolicy.previewFormat("", true, fixedMillis, java.util.Locale.US, utc),
+        )
+    }
 }

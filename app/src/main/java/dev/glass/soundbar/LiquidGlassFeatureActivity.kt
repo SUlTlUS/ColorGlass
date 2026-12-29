@@ -15,9 +15,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -31,6 +36,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -47,14 +54,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.liquidglass.GlassBackdropProvider
 import dev.liquidglass.GlassButton
+import dev.liquidglass.GlassDialog
+import dev.liquidglass.GlassDialogAction
 import dev.liquidglass.backdrop.backdrops.LayerBackdrop
 import dev.liquidglass.backdrop.backdrops.layerBackdrop
 import dev.liquidglass.backdrop.backdrops.rememberCanvasBackdrop
@@ -132,6 +147,8 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
     var settings by remember { mutableStateOf(PanelSettings.local(context)) }
     var ccPctColorVisible by rememberSaveable { mutableStateOf(false) }
     var ccPctColorRequest by rememberSaveable { mutableIntStateOf(0) }
+    var clockFormatDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var clockFormatDraft by rememberSaveable { mutableStateOf("") }
     fun saveSettings(value: PanelSettings) {
         settings = value
         PanelSettings.save(context, value)
@@ -290,6 +307,34 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                                 title = stringResource(R.string.switch_hide_control_center_settings_button),
                                                 checked = settings.hideControlCenterSettingsButton,
                                             ) { saveSettings(settings.copy(hideControlCenterSettingsButton = it)) }
+                                        }
+                                    }
+                                }
+                                Ios27ListSection(title = stringResource(R.string.section_control_center_clock)) {
+                                    SettingsListRows(listOf(0, 1, 2, 3)) { idx ->
+                                        when (idx) {
+                                            0 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_status_bar_clock_enabled),
+                                                checked = settings.statusBarClockEnabled,
+                                            ) { saveSettings(settings.copy(statusBarClockEnabled = it)) }
+                                            1 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_clock_show_seconds),
+                                                checked = settings.controlCenterClockShowSeconds,
+                                            ) { saveSettings(settings.copy(controlCenterClockShowSeconds = it)) }
+                                            2 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_control_center_clock_center_colon),
+                                                checked = settings.controlCenterClockCenterColon,
+                                            ) { saveSettings(settings.copy(controlCenterClockCenterColon = it)) }
+                                            else -> Ios27ListRow(
+                                                title = stringResource(R.string.row_control_center_clock_format),
+                                                detail = settings.controlCenterClockFormat.replace("\n", " · ").ifBlank {
+                                                    stringResource(R.string.control_center_clock_format_default)
+                                                },
+                                                onClick = {
+                                                    clockFormatDraft = settings.controlCenterClockFormat
+                                                    clockFormatDialogVisible = true
+                                                },
+                                            )
                                         }
                                     }
                                 }
@@ -548,6 +593,193 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                         onSave = { saveSettings(settings.copy(controlCenterPercentageColor = it)) },
                         onDismiss = { ccPctColorVisible = false },
                     )
+                }
+                val cancelText = stringResource(R.string.dialog_cancel)
+                val clearText = stringResource(R.string.control_center_clock_format_clear)
+                val confirmText = stringResource(R.string.liquid_glass_save_preset_confirm)
+                val formatTitle = stringResource(R.string.row_control_center_clock_format)
+                val formatHint = stringResource(R.string.control_center_clock_format_hint)
+                val formatPlaceholder = stringResource(R.string.control_center_clock_format_placeholder)
+                val formatPresetsLabel = stringResource(R.string.control_center_clock_format_presets)
+                val formatTokensLabel = stringResource(R.string.control_center_clock_format_tokens)
+                val newlineLabel = stringResource(R.string.control_center_clock_format_newline)
+                val dialogActions = buildList {
+                    add(GlassDialogAction(cancelText, onClick = { clockFormatDialogVisible = false }))
+                    if (clockFormatDraft.isNotBlank() || settings.controlCenterClockFormat.isNotBlank()) {
+                        add(
+                            GlassDialogAction(clearText, onClick = {
+                                clockFormatDraft = ""
+                                saveSettings(settings.copy(controlCenterClockFormat = ""))
+                                clockFormatDialogVisible = false
+                            }),
+                        )
+                    }
+                    add(
+                        GlassDialogAction(confirmText, onClick = {
+                            saveSettings(
+                                settings.copy(
+                                    controlCenterClockFormat = ControlCenterClockPolicy.sanitizeFormat(clockFormatDraft),
+                                ),
+                            )
+                            clockFormatDialogVisible = false
+                        }),
+                    )
+                }
+                val presets = listOf(
+                    "00:07" to "HH:mm",
+                    "00:07:32" to "HH:mm:ss",
+                    "上午 12:07" to "a hh:mm",
+                    "12/29 周二 00:07" to "MM/dd E HH:mm",
+                    "00:07 晴 23°" to "HH:mm {weather} {temp}°",
+                    "00:07 晴 17~26°" to "HH:mm {weather} {low}~{high}°",
+                    "温度 24° / 26:12:29 / 00:07:35" to "温度 {feel}°\nyy:MM:dd\nHH:mm:ss",
+                )
+                val tokens = listOf(
+                    "HH" to "HH",
+                    "hh" to "hh",
+                    "mm" to "mm",
+                    "ss" to "ss",
+                    "yy" to "yy",
+                    "MM" to "MM",
+                    "dd" to "dd",
+                    "E" to "E",
+                    "{feel}" to "{feel}",
+                    "{temp}" to "{temp}",
+                    "{weather}" to "{weather}",
+                    "{low}~{high}" to "{low}~{high}",
+                    "{city}" to "{city}",
+                    newlineLabel to "\n",
+                )
+                GlassBackdropProvider(pageBackdrop) {
+                    GlassDialog(
+                        visible = clockFormatDialogVisible,
+                        dark = dark,
+                        title = formatTitle,
+                        onDismissRequest = { clockFormatDialogVisible = false },
+                        actions = dialogActions,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            val preview = ControlCenterClockPolicy.previewFormat(
+                                pattern = clockFormatDraft,
+                                centerColon = settings.controlCenterClockCenterColon,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = preview,
+                                    color = colors.label,
+                                    style = Ios27Tokens.Type.Body.copy(lineHeight = 20.sp),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                if (clockFormatDraft.isEmpty()) {
+                                    Text(
+                                        text = formatPlaceholder,
+                                        color = colors.secondaryLabel,
+                                        style = Ios27Tokens.Type.Body,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = clockFormatDraft,
+                                    onValueChange = { next ->
+                                        clockFormatDraft = next
+                                            .replace("\r\n", "\n")
+                                            .replace('\r', '\n')
+                                            .take(ControlCenterClockPolicy.MAX_FORMAT_LENGTH)
+                                    },
+                                    singleLine = false,
+                                    minLines = 2,
+                                    maxLines = ControlCenterClockPolicy.MAX_LINES,
+                                    textStyle = Ios27Tokens.Type.Body.copy(color = colors.label),
+                                    cursorBrush = SolidColor(colors.accent),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = formatHint,
+                                color = colors.secondaryLabel,
+                                style = Ios27Tokens.Type.Footnote,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = formatPresetsLabel,
+                                color = colors.secondaryLabel,
+                                style = Ios27Tokens.Type.Footnote,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                presets.forEach { (label, value) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(colors.accent.copy(alpha = if (dark) 0.22f else 0.14f))
+                                            .clickable { clockFormatDraft = value }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = colors.accent,
+                                            style = Ios27Tokens.Type.Footnote,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = formatTokensLabel,
+                                color = colors.secondaryLabel,
+                                style = Ios27Tokens.Type.Footnote,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                tokens.forEach { (label, insert) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f))
+                                            .clickable {
+                                                val next = clockFormatDraft + insert
+                                                if (next.length <= ControlCenterClockPolicy.MAX_FORMAT_LENGTH) {
+                                                    clockFormatDraft = next
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = colors.label,
+                                            style = Ios27Tokens.Type.Footnote,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -327,6 +327,40 @@ class PanelSettingsTest {
         assertTrue(restored.controlCenterRoundSmallTiles)
     }
 
+    @Test fun controlCenterClockBasicsDefaultSanitizeAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.statusBarClockEnabled)
+        assertFalse(defaults.controlCenterClockShowSeconds)
+        assertEquals("", defaults.controlCenterClockFormat)
+        assertFalse(defaults.controlCenterClockCenterColon)
+
+        val multiLine = "温度 {feel}°\nyy:MM:dd\nHH:mm:ss"
+        val configured = PanelSettings.fromValues(
+            mapOf(
+                "status_bar_clock_enabled" to true,
+                "control_center_clock_show_seconds" to true,
+                "control_center_clock_format" to "\n$multiLine\n",
+                "control_center_clock_center_colon" to true,
+            ),
+        )
+        assertTrue(configured.statusBarClockEnabled)
+        assertTrue(configured.controlCenterClockShowSeconds)
+        assertTrue(configured.controlCenterClockCenterColon)
+        assertEquals(multiLine, configured.controlCenterClockFormat)
+
+        val overlong = "a".repeat(ControlCenterClockPolicy.MAX_FORMAT_LENGTH + 30)
+        assertEquals(
+            ControlCenterClockPolicy.MAX_FORMAT_LENGTH,
+            ControlCenterClockPolicy.sanitizeFormat(overlong).length,
+        )
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(configured)).getOrThrow()
+        assertTrue(restored.statusBarClockEnabled)
+        assertTrue(restored.controlCenterClockShowSeconds)
+        assertEquals(multiLine, restored.controlCenterClockFormat)
+        assertTrue(restored.controlCenterClockCenterColon)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()
