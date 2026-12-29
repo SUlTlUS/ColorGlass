@@ -439,6 +439,7 @@ internal data class PanelSettings(
 
         fun defaultRadiusFor(feature: LiquidGlassFeature): Int = when (feature) {
             LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> 32
+            LiquidGlassFeature.LAUNCHER -> LiquidGlassParams.LAUNCHER_RADIUS_DP.toInt()
             else -> 0
         }
 

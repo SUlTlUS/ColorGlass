@@ -20,7 +20,7 @@
     <string name="section_liquid_glass_switches">开关</string>
     <string name="section_liquid_glass_params">参数调整</string>
     <string name="shade_backdrop_page_title">通知和控制中心</string>
-    <string name="notification_liquid_glass_title">系统通知</string>
+    <string name="notification_liquid_glass_title">通知中心</string>
     <string name="heads_up_liquid_glass_title">横幅通知</string>
     <string name="test_heads_up_action">发送测试横幅通知</string>
     <string name="test_heads_up_notif_channel">横幅通知测试</string>
@@ -223,7 +223,7 @@
     <string name="liquid_glass_mode_tinted">色调更深</string>
     <string name="liquid_glass_follow_global">跟随全局</string>
     <string name="liquid_glass_reset_to_global">恢复跟随全局</string>
-    <string name="launcher_liquid_glass_title">桌面液态玻璃</string>
+    <string name="launcher_liquid_glass_title">桌面</string>
     <string name="recents_liquid_glass_title">后台管理</string>
     <string name="recents_backdrop_title">后台管理背景</string>
     <string name="scope_launcher">桌面</string>

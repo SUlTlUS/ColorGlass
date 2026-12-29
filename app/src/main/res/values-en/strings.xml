@@ -20,7 +20,7 @@
     <string name="section_liquid_glass_switches">Switches</string>
     <string name="section_liquid_glass_params">Parameter Adjustments</string>
     <string name="shade_backdrop_page_title">Notifications &amp; Control Center</string>
-    <string name="notification_liquid_glass_title">System Notifications</string>
+    <string name="notification_liquid_glass_title">Notification Center</string>
     <string name="heads_up_liquid_glass_title">Heads-Up Notifications</string>
     <string name="test_heads_up_action">Send Test Heads-Up Notification</string>
     <string name="test_heads_up_notif_channel">Heads-Up Test</string>
@@ -223,7 +223,7 @@
     <string name="liquid_glass_mode_tinted">More Tinted</string>
     <string name="liquid_glass_follow_global">Follow Global</string>
     <string name="liquid_glass_reset_to_global">Reset to Global</string>
-    <string name="launcher_liquid_glass_title">Launcher Liquid Glass</string>
+    <string name="launcher_liquid_glass_title">Home Screen</string>
     <string name="recents_liquid_glass_title">Recents</string>
     <string name="recents_backdrop_title">Recents backdrop</string>
     <string name="scope_launcher">Launcher</string>

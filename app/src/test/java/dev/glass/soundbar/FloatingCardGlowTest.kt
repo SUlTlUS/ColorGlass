@@ -7,6 +7,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCardGlowTest {
+    @Test fun coverFadeHoldsOldStopsDuringSamplingAndHandlesRapidSkips() {
+        val red = AlbumPalette.fromSwatches(listOf(0xffff0000.toInt(), 0xff00ff00.toInt()))
+        val blue = AlbumPalette.fromSwatches(listOf(0xff0000ff.toInt(), 0xffff0000.toInt()))
+        val fade = CoverTransition()
+        assertNull(fade.update(null, 0L, true))
+        fade.update(red, 1L, true)
+        assertEquals(red.stop(0), fade.update(null, 100L, true)!![0])
+        assertEquals(red.stop(1), fade.update(blue, 200L, true)!![1])
+        val middle = fade.update(blue, 600L, true)!!.toList()
+        assertEquals(0xff800080.toInt(), middle[0])
+        assertEquals(0xff808000.toInt(), middle[1])
+        assertEquals(middle, fade.update(red, 600L, true)!!.toList())
+        assertEquals(List(6) { red.stop(it) }, fade.update(red, 1400L, true)!!.toList())
+        assertEquals(blue.stop(0), fade.update(blue, 1401L, false)!![0])
+    }
+
+    @Test fun nativePlayerLightTypesRemainDistinct() {
+        class Light(val b: Int)
+        for (type in 1..3) assertEquals(type, FloatingCardGlow.lightType(Light(type)))
+        assertNull(FloatingCardGlow.lightType(null))
+    }
+
     @Test fun compactStatusBarCapsuleIsSeparateFromExpandedCards() {
         assertTrue(isStatusBarCapsuleClass("com.oplus.systemui.statusbar.seeding.CapsulePluginContainer"))
         assertTrue(isStatusBarCapsuleClass("com.oplus.systemui.plugins.seedling.capsule.ui.view.CapsuleContainerRoot"))

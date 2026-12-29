@@ -20,7 +20,7 @@
     <string name="section_liquid_glass_switches">스위치</string>
     <string name="section_liquid_glass_params">매개변수 조정</string>
     <string name="shade_backdrop_page_title">알림 및 제어 센터</string>
-    <string name="notification_liquid_glass_title">시스템 알림</string>
+    <string name="notification_liquid_glass_title">알림 센터</string>
     <string name="heads_up_liquid_glass_title">상단 팝업 알림</string>
     <string name="test_heads_up_action">테스트 팝업 알림 보내기</string>
     <string name="test_heads_up_notif_channel">팝업 알림 테스트</string>
@@ -223,7 +223,7 @@
     <string name="liquid_glass_mode_tinted">색조 더 진하게</string>
     <string name="liquid_glass_follow_global">전체 설정 따르기</string>
     <string name="liquid_glass_reset_to_global">전체 설정으로 복원</string>
-    <string name="launcher_liquid_glass_title">홈 화면 리퀴드 글래스</string>
+    <string name="launcher_liquid_glass_title">홈 화면</string>
     <string name="recents_liquid_glass_title">최근 앱</string>
     <string name="recents_backdrop_title">최근 앱 배경</string>
     <string name="scope_launcher">홈 화면</string>

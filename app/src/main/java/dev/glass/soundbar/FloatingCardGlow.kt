@@ -164,6 +164,7 @@ internal object FloatingCardGlow {
         private var swell = 0f
         private var ripple = 0f
         val ripples = RippleQueue()
+        val transition = CoverTransition()
 
         fun needsExpandRipple(now: Long): Boolean =
             previousEffect != CardEffect.DOTS_RIPPLE || now - last > 500L
@@ -214,6 +215,16 @@ internal object FloatingCardGlow {
 
 
     private val mediaRootColors = WeakHashMap<View, CoverColors>()
+    private val spreadLights = WeakHashMap<Drawable, Boolean>()
+
+    // The player uses one native drawable for outline (1), shadow (2) and cover diffusion (3).
+    internal fun lightType(model: Any?): Int? = model?.let { Reflect.fieldOrNull(it, "b") as? Int }
+
+    fun allowSpreadLight(drawable: Drawable?) = drawable != null && spreadLights.containsKey(drawable)
+
+    fun recordSpreadLight(drawable: Drawable?) {
+        if (drawable != null) spreadLights[drawable] = true
+    }
 
     @PublishedApi
     internal val suppressEmptyLightParams: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
@@ -367,7 +378,7 @@ internal object FloatingCardGlow {
         if (effects.gradient == CardEffect.BLACK) {
             NativeSystemUiGlass.drawCardBlackGradient(canvas, host, drawable, settings)
         } else if (effects.gradient == CardEffect.GLOW) {
-            drawLayer(canvas, host, drawable, settings, effects.gradient, w, h, d, cover)
+            drawLayer(canvas, host, drawable, settings, effects.gradient, w, h, d, cover, player)
         }
         if (effects.dots != CardEffect.NONE) {
             drawLayer(canvas, host, drawable, settings, effects.dots, w, h, d, cover)
@@ -377,6 +388,7 @@ internal object FloatingCardGlow {
     private fun drawLayer(
         canvas: Canvas, host: View, drawable: Drawable, settings: PanelSettings,
         effect: CardEffect, w: Float, h: Float, d: Float, cover: AlbumPalette?,
+        playerGlow: Boolean = false,
     ) {
         val b = drawable.bounds
         val glow = effect == CardEffect.GLOW
@@ -387,6 +399,10 @@ internal object FloatingCardGlow {
         ) ?: return
         val animate = ValueAnimator.areAnimatorsEnabled()
         val frame = (if (glow) gradientFrames else dotFrames).getOrPut(host) { Frame(host) }
+        val nowMs = SystemClock.uptimeMillis()
+        val stops = if (glow) frame.transition.update(
+            cover, nowMs, playerGlow && animate && frame.previousEffect == effect && nowMs - frame.last <= 500L,
+        ) else null
         val drawHeight: Float
         val mode: Float
         val time: Float
@@ -424,15 +440,16 @@ internal object FloatingCardGlow {
                 shader.setFloatUniform("ripple$i", 0f, 0f, -1f, 0f)
             }
         }
-        if (cover == null || effect == CardEffect.DOTS_RIPPLE) {
+        if ((cover == null && stops == null) || effect == CardEffect.DOTS_RIPPLE) {
             shader.setColorUniform("coverPrimary", 0)
         } else {
-            shader.setColorUniform("coverPrimary", cover.stop(0))
-            shader.setColorUniform("coverSecond", cover.stop(1))
-            shader.setColorUniform("coverThird", cover.stop(2))
-            shader.setColorUniform("coverFourth", cover.stop(3))
-            shader.setColorUniform("coverFifth", cover.stop(4))
-            shader.setColorUniform("coverSixth", cover.stop(5))
+            fun color(i: Int) = stops?.get(i) ?: requireNotNull(cover).stop(i)
+            shader.setColorUniform("coverPrimary", color(0))
+            shader.setColorUniform("coverSecond", color(1))
+            shader.setColorUniform("coverThird", color(2))
+            shader.setColorUniform("coverFourth", color(3))
+            shader.setColorUniform("coverFifth", color(4))
+            shader.setColorUniform("coverSixth", color(5))
         }
         shader.setFloatUniform("geometry", w, drawHeight, d, time)
         shader.setFloatUniform("dotsOnly", mode)

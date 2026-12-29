@@ -82,6 +82,45 @@ internal data class AlbumPalette private constructor(val colors: List<Int>) {
     }
 }
 
+// Reuse the same six stops across frames, including when a second skip interrupts a fade.
+internal class CoverTransition {
+    private val from = IntArray(6)
+    private val current = IntArray(6)
+    private var target: AlbumPalette? = null
+    private var started = 0L
+
+    fun update(next: AlbumPalette?, now: Long, animate: Boolean): IntArray? {
+        val previous = target
+        if (previous == null || !animate) {
+            target = next ?: return null
+            for (i in current.indices) current[i] = next.stop(i)
+            current.copyInto(from)
+            started = now
+            return current
+        }
+        val t = ((now - started) / 800f).coerceIn(0f, 1f)
+        val blend = t * t * (3f - 2f * t)
+        for (i in current.indices) {
+            val a = from[i]
+            val b = previous.stop(i)
+            current[i] = if (a == b || t >= 1f) b else {
+                fun channel(shift: Int): Int {
+                    val start = (a ushr shift) and 255
+                    val end = (b ushr shift) and 255
+                    return (start + (end - start) * blend + 0.5f).toInt() shl shift
+                }
+                (255 shl 24) or channel(16) or channel(8) or channel(0)
+            }
+        }
+        if (next != null && next != previous) {
+            current.copyInto(from)
+            target = next
+            started = now
+        }
+        return current
+    }
+}
+
 internal object AlbumArtwork {
     private const val ROTATING_ART = ".component.media.view.RotatableImageView"
     private class State {
@@ -163,7 +202,7 @@ internal object AlbumArtwork {
         if (state.source?.get() === source && generation == state.generation) return state.palette
         state.source = WeakReference(source)
         state.generation = generation
-        if (direct != null) state.palette = null
+        // Keep the last artwork visible while the next bitmap is sampled off-thread.
         worker.execute {
             val result = runCatching {
                 val readable = if (source.config == Bitmap.Config.HARDWARE)

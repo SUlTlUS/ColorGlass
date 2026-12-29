@@ -253,7 +253,7 @@ internal object LiquidGlassParams {
     const val UNIFIED_SYSTEM_UI_RADIUS_DP = 28f
 
     // Circular fit to the folder outline in the 3.5x reference (~82 px).
-    const val LAUNCHER_RADIUS_DP = 23.35f
+    const val LAUNCHER_RADIUS_DP = 18f
 
     fun radiusSliderDefault(feature: LiquidGlassFeature, settings: PanelSettings, dimension: (String, Float) -> Float): Float =
         when (feature) {

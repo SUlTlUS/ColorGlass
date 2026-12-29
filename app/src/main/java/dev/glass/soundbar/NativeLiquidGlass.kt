@@ -935,8 +935,11 @@ internal object NativeLiquidGlass {
             return LiquidGlassParams.launcherCornerRadius(width, height, density, target.fixedRadius, target.radiusDp)
         }
         if (target.forceCapsule) return min(width, height) * 0.5f
-        if (target.scope == LiquidGlassScope.CONTROL_CENTER && !NativeSystemUiGlass.isSecondaryDialogHost(host)) {
-            LiquidGlassParams.controlCenterRadius(width, height, density, target.radiusDp)?.let { return it }
+        if (target.scope == LiquidGlassScope.CONTROL_CENTER) {
+            NativeSystemUiGlass.mediaDetailOutlineRadius(host)?.let { return min(it, min(width, height) * 0.5f) }
+            if (!NativeSystemUiGlass.isSecondaryDialogHost(host)) {
+                LiquidGlassParams.controlCenterRadius(width, height, density, target.radiusDp)?.let { return it }
+            }
         }
         target.fixedRadius?.takeIf { it > 0f }?.let { return it.coerceAtMost(min(width, height) * 0.5f) }
         val capsule = min(width, height) * 0.5f

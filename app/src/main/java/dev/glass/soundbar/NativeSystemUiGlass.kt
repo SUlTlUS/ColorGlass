@@ -80,6 +80,12 @@ internal object ControlCenterGlassRouting {
         return settings.radiusFor(LiquidGlassFeature.CONTROL_CENTER).takeIf { it > 0 }
     }
 
+    fun mediaDetailRadiusPx(settings: PanelSettings, nativePx: Float, density: Float): Float? {
+        if (!isEnabled(settings, ControlCenterGlassSurface.SECONDARY_PAGE)) return null
+        val dp = settings.featureRadii[LiquidGlassFeature.CONTROL_CENTER.key]
+        return if (dp != null && dp > 0) dp * density else nativePx.takeIf { it > 0f }
+    }
+
     fun classify(ancestorClassNames: List<String>): ControlCenterGlassSurface {
         if (ancestorClassNames.any { name ->
                 name.contains("ViewDialog") ||
@@ -143,6 +149,84 @@ internal object ControlCenterGlassRouting {
  * full-screen shade/Control Center backdrop overlay & blur (ScrimView).
  */
 internal object NativeSystemUiGlass {
+    private open class MediaDetailOutline(val radiusPx: Float) : android.view.ViewOutlineProvider() {
+        private val path = android.graphics.Path()
+
+        override fun getOutline(view: View, outline: android.graphics.Outline) {
+            drawOutline(outline, view.width.toFloat(), view.height.toFloat(), radiusPx)
+        }
+
+        fun drawOutline(outline: android.graphics.Outline, w: Float, h: Float, radius: Float, x: Float = 0f, y: Float = 0f) {
+            if (w <= 0f || h <= 0f) return outline.setEmpty()
+            // Use explicit circular arcs to match the shader's sdRoundedRect, bypassing
+            // ColorOS smooth-corner conversion of a round-rect outline.
+            val d = min(radius * 2f, min(w, h))
+            path.rewind()
+            path.arcTo(0f, 0f, d, d, 180f, 90f, true)
+            path.arcTo(w - d, 0f, w, d, 270f, 90f, false)
+            path.arcTo(w - d, h - d, w, h, 0f, 90f, false)
+            path.arcTo(0f, h - d, d, h, 90f, 90f, false)
+            path.close()
+            path.offset(x, y)
+            outline.setPath(path)
+        }
+    }
+
+    // ColorOS animates the cover locally, then hands clipping to a screen-space
+    // rectangle on the outer frame. Keep both in their original coordinate systems.
+    private class MediaLaunchOutline(
+        val owner: Any,
+        val master: Boolean,
+        val original: android.view.ViewOutlineProvider,
+    ) : MediaDetailOutline(0f) {
+        private val location = IntArray(2)
+
+        override fun getOutline(view: View, outline: android.graphics.Outline) {
+            runCatching {
+                if (master) {
+                    val radius = Reflect.field(owner, "masterClipRadius") as Float
+                    val left = Reflect.field(owner, "masterClipScreenLeft") as Int
+                    val top = Reflect.field(owner, "masterClipScreenTop") as Int
+                    val right = Reflect.field(owner, "masterClipScreenRight") as Int
+                    val bottom = Reflect.field(owner, "masterClipScreenBottom") as Int
+                    if (radius > 0f && right > left && bottom > top) {
+                        view.getLocationOnScreen(location)
+                        drawOutline(outline, (right - left).toFloat(), (bottom - top).toFloat(), radius,
+                            (left - location[0]).toFloat(), (top - location[1]).toFloat())
+                        return
+                    }
+                } else {
+                    val radius = Reflect.field(owner, "photoCoverLaunchRadius") as Float
+                    if (radius > 0f) {
+                        drawOutline(outline, view.width.toFloat(), view.height + radius, radius)
+                        return
+                    }
+                }
+            }
+            original.getOutline(view, outline)
+        }
+    }
+
+    fun applyMediaLaunchOutline(owner: Any, master: Boolean) {
+        val view = Reflect.field(owner, if (master) "frameContainerLayout" else "mMediaCoverLayout") as? View ?: return
+        val original = view.outlineProvider ?: return
+        if (original is MediaLaunchOutline || !view.clipToOutline) return
+        if (view.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return
+        if (!ControlCenterGlassRouting.isEnabled(PanelSettings.read(view.context), ControlCenterGlassSurface.SECONDARY_PAGE)) return
+        view.outlineProvider = MediaLaunchOutline(owner, master, original)
+    }
+
+    fun mediaDetailRadius(view: View, nativePx: Float): Float? =
+        ControlCenterGlassRouting.mediaDetailRadiusPx(PanelSettings.read(view.context), nativePx, view.resources.displayMetrics.density)
+
+    fun applyMediaDetailOutline(view: View, nativePx: Float) {
+        val radius = mediaDetailRadius(view, nativePx) ?: return
+        view.outlineProvider = MediaDetailOutline(radius)
+        view.clipToOutline = true
+    }
+
+    fun mediaDetailOutlineRadius(view: View) = (view.outlineProvider as? MediaDetailOutline)?.radiusPx?.takeIf { it > 0f }
+
     private enum class AutoBlurKind {
         NONE,
         CONTROL_CENTER,

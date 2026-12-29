@@ -120,7 +120,9 @@ class SoundbarModule : XposedModule() {
                 it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
             }.forEach { method ->
                 hook(method).intercept { chain ->
-                    if (NativeSystemUiGlass.shouldHideFluidCloudStroke(null)) null else chain.proceed()
+                    val drawable = chain.thisObject as? android.graphics.drawable.Drawable
+                    if (NativeSystemUiGlass.shouldHideFluidCloudStroke(null) &&
+                        !FloatingCardGlow.allowSpreadLight(drawable)) null else chain.proceed()
                 }
             }
             ModuleDebugLog.i("GlassSoundbar", "SystemUIPlugin $label draw hide hook installed: ${drawableClass.name}")
@@ -182,6 +184,12 @@ class SoundbarModule : XposedModule() {
                             val drawable = chain.thisObject as? android.graphics.drawable.Drawable
                             val model = chain.getArg(0)
                             runCatching { FloatingCardGlow.onPluginMediaLightModel(drawable, model) }
+                            if (model != null && NativeSystemUiGlass.shouldHideFluidCloudStroke(null)) {
+                                when (FloatingCardGlow.lightType(model)) {
+                                    1, 2 -> return@intercept chain.proceed(arrayOfNulls<Any>(1))
+                                    3 -> FloatingCardGlow.recordSpreadLight(drawable)
+                                }
+                            }
                             chain.proceed()
                         }
                     }
@@ -1741,6 +1749,61 @@ class SoundbarModule : XposedModule() {
                     ModuleDebugLog.i("GlassSoundbar", "NotificationPlatFormBlurParamsManager stroke hide hook installed")
                 }.onFailure { ModuleDebugLog.w("GlassSoundbar", "NotificationPlatFormBlurParamsManager hook unavailable", it) }
                 runCatching {
+                    val dialog = Class.forName("com.oplus.systemui.qs.media.OplusQsMediaDetailPanelDialog", false, param.classLoader)
+                    dialog.declaredMethods.filter {
+                        it.name == "getContainerCornerRadius" && it.parameterCount == 0
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val native = chain.proceed()
+                            runCatching {
+                                NativeSystemUiGlass.mediaDetailRadius(chain.thisObject as android.view.View, native as Float)
+                            }.getOrNull() ?: native
+                        }
+                    }
+                    dialog.declaredMethods.filter { it.name == "applyCarouselContainerOutline" && it.parameterCount == 1 }
+                        .forEach { method ->
+                            hook(method).intercept { chain ->
+                                val result = chain.proceed()
+                                runCatching {
+                                    val radius = Reflect.call(chain.thisObject!!, "getContainerCornerRadius") as Float
+                                    NativeSystemUiGlass.applyMediaDetailOutline(chain.getArg(0) as android.view.View, radius)
+                                }
+                                result
+                            }
+                        }
+                    val holder = Class.forName(
+                        "com.oplus.systemui.qs.media.OplusMediaViewPagerAdapter\$OplusMediaViewHolder", false, param.classLoader,
+                    )
+                    // Keep the native handoff between the moving cover and the dialog frame.
+                    for ((type, name) in listOf(dialog to "prepareContainerMasterClip", holder to "applyPhotoCoverLaunchOutline")) {
+                        type.declaredMethods.filter { it.name == name && it.parameterCount == 0 }.forEach { method ->
+                            hook(method).intercept { chain ->
+                                val result = chain.proceed()
+                                runCatching { NativeSystemUiGlass.applyMediaLaunchOutline(chain.thisObject!!, type == dialog) }
+                                result
+                            }
+                        }
+                    }
+                    holder.declaredMethods.filter {
+                        it.parameterCount == 0 && it.name in setOf("ensureItemViewOutlineProvider", "applyPhotoCoverLayoutClip")
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val result = chain.proceed()
+                            runCatching {
+                                val item = Reflect.field(chain.thisObject!!, "mContainerView") as android.view.View
+                                if (method.name == "ensureItemViewOutlineProvider") {
+                                    val radius = Reflect.field(chain.thisObject!!, "itemViewOutlineRadius") as Float
+                                    NativeSystemUiGlass.applyMediaDetailOutline(item, radius)
+                                } else if (NativeSystemUiGlass.mediaDetailOutlineRadius(item) != null) {
+                                    (Reflect.fieldOrNull(chain.thisObject!!, "mMediaCoverLayout") as? android.view.View)
+                                        ?.clipToOutline = false
+                                }
+                            }
+                            result
+                        }
+                    }
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Media detail outline hook unavailable", it) }
+                runCatching {
                     val mediaBgClass = Class.forName(
                         "com.oplus.systemui.qs.media.multilight.OplusQsMediaBackgroundDrawable",
                         false,
@@ -1767,16 +1830,16 @@ class SoundbarModule : XposedModule() {
                         false,
                         param.classLoader,
                     )
+                    // The native spread animation shares draw() with the static edge and shadow.
+                    // Use the same null setters as clearLight(false) so the circle keeps its origin and clock.
                     multiLightClass.declaredMethods.filter {
-                        it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
+                        it.parameterCount == 1 && !it.parameterTypes[0].isPrimitive &&
+                            (it.name == "setInnerShadowLightParam" || it.name == "setOutlineLightParam")
                     }.forEach { method ->
                         hook(method).intercept { chain ->
-                            val ctx = runCatching { Reflect.field(chain.thisObject!!, "context") as? Context }.getOrNull()
-                                ?: runCatching {
-                                    val activityThread = Class.forName("android.app.ActivityThread")
-                                    activityThread.getDeclaredMethod("currentApplication").invoke(null) as? Context
-                                }.getOrNull()
-                            if (NativeSystemUiGlass.shouldHideControlCenterStroke(ctx)) null else chain.proceed()
+                            if (chain.getArg(0) != null && NativeSystemUiGlass.shouldHideControlCenterStroke(null)) {
+                                chain.proceed(arrayOfNulls<Any>(1))
+                            } else chain.proceed()
                         }
                     }
                     ModuleDebugLog.i("GlassSoundbar", "Media album-art highlight & MultiLightDrawable hooks installed")

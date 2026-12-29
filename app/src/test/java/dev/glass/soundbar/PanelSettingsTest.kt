@@ -449,7 +449,11 @@ class PanelSettingsTest {
     @Test fun featureRadiiResetToPageDefaultsIndependentlyOfOpticalOverrides() {
         val global = PanelSettings()
         for (feature in LiquidGlassFeature.entries) {
-            val expected = if (feature == LiquidGlassFeature.NOTIFICATION || feature == LiquidGlassFeature.CONTROL_CENTER) 32 else 0
+            val expected = when (feature) {
+                LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> 32
+                LiquidGlassFeature.LAUNCHER -> 18
+                else -> 0
+            }
             assertEquals(expected, global.radiusFor(feature))
             val local = global.withFeatureRadius(feature, 12)
             assertFalse(local.hasFeatureOverride(feature))

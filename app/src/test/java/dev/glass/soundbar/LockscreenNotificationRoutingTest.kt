@@ -183,6 +183,18 @@ class LockscreenNotificationRoutingTest {
         assertEquals(null, ControlCenterGlassRouting.deviceRadiusDp(settings.withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 0), 0))
     }
 
+    @Test fun mediaDetailUsesOnlyEnabledSecondaryControlCenterRadius() {
+        val settings = PanelSettings(enabled = true, controlCenterLiquidGlass = true, controlCenterSecondaryPagesGlass = true)
+        fun radius(s: PanelSettings) = ControlCenterGlassRouting.mediaDetailRadiusPx(s, 189f, 3.5f)
+        assertEquals(189f, radius(settings))
+        assertEquals(112f, radius(settings.withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 32)))
+        val custom = settings.withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 12)
+        assertEquals(42f, radius(custom))
+        assertEquals(null, radius(custom.copy(controlCenterSecondaryPagesGlass = false)))
+        assertEquals(null, radius(custom.copy(controlCenterLiquidGlass = false)))
+        assertEquals(189f, radius(custom.withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 0)))
+    }
+
     @Test fun classifiesControlCenterTopButtonsSlidersDevicesAndDefaultTiles() {
         assertEquals(
             ControlCenterGlassSurface.TOP_BUTTON,

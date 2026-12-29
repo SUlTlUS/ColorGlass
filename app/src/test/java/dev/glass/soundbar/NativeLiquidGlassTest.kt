@@ -379,13 +379,13 @@ class NativeLiquidGlassTest {
         assertEquals(28f, position(LiquidGlassFeature.HEADS_UP), 0.001f)
         assertEquals(28f, position(LiquidGlassFeature.FLUID_CLOUD), 0.001f)
         assertEquals(28f, position(LiquidGlassFeature.LOCKSCREEN), 0.001f)
-        assertEquals(23.35f, position(LiquidGlassFeature.LAUNCHER), 0.001f)
+        assertEquals(18f, position(LiquidGlassFeature.LAUNCHER), 0.001f)
         assertEquals(22f, position(LiquidGlassFeature.RECENTS), 0.001f)
         assertEquals(34f, position(LiquidGlassFeature.VOLUME_PANEL), 0.001f)
         assertEquals(17f, LiquidGlassParams.radiusSliderDefault(
             LiquidGlassFeature.VOLUME_PANEL, settings.copy(radiusScale = 0.5f)
         ) { _, fallback -> fallback }, 0.001f)
-        assertEquals(0, settings.radiusFor(LiquidGlassFeature.LAUNCHER))
+        assertEquals(18, settings.radiusFor(LiquidGlassFeature.LAUNCHER))
     }
 
     @Test fun controlCenterExplicitRadiusIncludesSmallButtonsAndVerticalSliders() {
@@ -440,10 +440,11 @@ class NativeLiquidGlassTest {
     @Test fun launcherUsesOneCircularRadiusForFoldersAndClampsSearchCaps() {
         val density = 3.5f
         for ((w, h) in listOf(530f to 528f, 480f to 192f, 192f to 480f, 1080f to 640f)) {
-            assertEquals(81.725f, LiquidGlassParams.launcherCornerRadius(w, h, density), 0.01f)
+            assertEquals(63f, LiquidGlassParams.launcherCornerRadius(w, h, density), 0.01f)
         }
-        assertEquals(46.7f, LiquidGlassParams.launcherCornerRadius(530f, 528f, 2f), 0.01f)
-        assertEquals(78f, LiquidGlassParams.launcherCornerRadius(1118f, 156f, density), 0.01f)
+        assertEquals(36f, LiquidGlassParams.launcherCornerRadius(530f, 528f, 2f), 0.01f)
+        assertEquals(63f, LiquidGlassParams.launcherCornerRadius(1118f, 156f, density), 0.01f)
+        assertEquals(50f, LiquidGlassParams.launcherCornerRadius(1118f, 100f, density), 0.01f)
     }
 
     @Test fun ios27RefractionParametersMatchSpec() {

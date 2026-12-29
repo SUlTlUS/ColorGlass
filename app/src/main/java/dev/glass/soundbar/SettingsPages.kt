@@ -626,7 +626,7 @@ private fun MaterialSection(
 }
 
 private enum class SystemUiGlassSwitchRow {
-    VOLUME_PANEL, NOTIFICATION, HEADS_UP, FLUID_CLOUD, CONTROL_CENTER, LOCKSCREEN, LAUNCHER, RECENTS
+    VOLUME_PANEL, NOTIFICATION, CONTROL_CENTER, HEADS_UP, FLUID_CLOUD, LOCKSCREEN, LAUNCHER, RECENTS
 }
 private enum class SystemUiGlassParamRow { BLUR_FPS, LIQUID_GLASS }
 private enum class ShadeBackdropRow { SHADE_TONE, SHADE_OPACITY, SHADE_BLUR }
@@ -746,8 +746,10 @@ internal fun FeatureRadiusSection(settings: PanelSettings, feature: LiquidGlassF
             }.getOrDefault(fallback)
         }
     }
-    val automaticDp = if (PanelSettings.defaultRadiusFor(feature) == 0) defaultDp
-        else LiquidGlassParams.UNIFIED_SYSTEM_UI_RADIUS_DP
+    val automaticDp = when (feature) {
+        LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> LiquidGlassParams.UNIFIED_SYSTEM_UI_RADIUS_DP
+        else -> defaultDp
+    }
     val currentDp = settings.radiusFor(feature).takeIf { it > 0 }?.toFloat() ?: automaticDp
     Ios27ListSection {
         CornerRadiusSlider(currentDp, defaultDp, automaticDp, settings.featureRadii.containsKey(feature.key)) {
