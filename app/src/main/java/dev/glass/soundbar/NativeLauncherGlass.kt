@@ -58,6 +58,8 @@ internal object NativeLauncherGlass {
         private var retries = 0
         var lastSettings: PanelSettings? = null
         var lastFeature: LiquidGlassFeature? = null
+        var lastWidth: Int = -1
+        var lastHeight: Int = -1
         var lastRole: LiquidGlassSurfaceRole? = null
         var lastRadius: Float? = null
         var lastSmallFolder: Boolean = false
@@ -66,6 +68,11 @@ internal object NativeLauncherGlass {
         var appliedRenderEffect: RenderEffect? = null
         var appliedRenderBlurPx: Float = Float.NaN
         var backdropGlass: RenderEffect? = null
+        var lastBackdropSettings: PanelSettings? = null
+        var lastBackdropWidth: Int = -1
+        var lastBackdropHeight: Int = -1
+        var lastBackdropNight: Int = -1
+        var lastBackdropUptimeMs: Long = 0L
         var originalLayerBlurRadius: Int? = null
         var appliedLayerBlurRadius: Int = -1
         val type = field(drawable, "type") as? Int
@@ -274,21 +281,37 @@ internal object NativeLauncherGlass {
 
     private val materialReaders = mutableMapOf<ClassLoader, Method?>()
 
-    internal fun materialColor(host: View): Int = runCatching {
-        val loader = host.javaClass.classLoader?.takeIf { host.javaClass.name.startsWith("com.android.launcher") }
-            ?: host.context.classLoader
-        if (!materialReaders.containsKey(loader)) {
-            materialReaders[loader] = runCatching {
-                Class.forName("com.android.launcher3.uioverrides.states.blurdrawable.BlurUtils", false, loader)
-                    .getDeclaredMethod("getBlurColorParams", Context::class.java).apply { isAccessible = true }
-            }.getOrNull()
+    private const val MATERIAL_COLOR_TTL_MS = 1000L
+    private var cachedMaterialNight: Int = -1
+    private var cachedMaterialColor: Int = 0
+    private var cachedMaterialUptimeMs: Long = 0L
+
+    internal fun materialColor(host: View): Int {
+        val nightMode = host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val now = android.os.SystemClock.uptimeMillis()
+        if (cachedMaterialNight == nightMode && now - cachedMaterialUptimeMs < MATERIAL_COLOR_TTL_MS) {
+            return cachedMaterialColor
         }
-        // The one-argument ROM overload uses both uiMode and the current wallpaper brightness.
-        val params = materialReaders[loader]?.invoke(null, host.context) ?: return 0
-        val mix = Reflect.call(params, "getMixColor") as Int
-        val blend = Reflect.call(params, "getBlendColor") as Int
-        NativeLiquidGlass.compositeOver(mix, blend)
-    }.getOrDefault(0)
+        val result = runCatching {
+            val loader = host.javaClass.classLoader?.takeIf { host.javaClass.name.startsWith("com.android.launcher") }
+                ?: host.context.classLoader
+            if (!materialReaders.containsKey(loader)) {
+                materialReaders[loader] = runCatching {
+                    Class.forName("com.android.launcher3.uioverrides.states.blurdrawable.BlurUtils", false, loader)
+                        .getDeclaredMethod("getBlurColorParams", Context::class.java).apply { isAccessible = true }
+                }.getOrNull()
+            }
+            // The one-argument ROM overload uses both uiMode and the current wallpaper brightness.
+            val params = materialReaders[loader]?.invoke(null, host.context) ?: return@runCatching 0
+            val mix = Reflect.call(params, "getMixColor") as Int
+            val blend = Reflect.call(params, "getBlendColor") as Int
+            NativeLiquidGlass.compositeOver(mix, blend)
+        }.getOrDefault(0)
+        cachedMaterialNight = nightMode
+        cachedMaterialColor = result
+        cachedMaterialUptimeMs = now
+        return result
+    }
 
     private fun isLightArgb(argb: Int): Boolean {
         val r = ((argb ushr 16) and 0xFF) / 255f
@@ -361,19 +384,24 @@ internal object NativeLauncherGlass {
         "overview_actions_view",
     )
 
+    private val recentsClearCache = WeakHashMap<View, Boolean>()
+
     private fun isRecentsClearHost(view: View?): Boolean {
-        var cur = view
-        var depth = 0
-        while (cur != null && depth < 6) {
-            if (cur.javaClass.simpleName in recentsClearClasses) return true
-            if (cur.id != View.NO_ID) {
-                val entryName = runCatching { cur.resources.getResourceEntryName(cur.id) }.getOrNull()
-                if (entryName != null && entryName in recentsClearIds) return true
+        if (view == null) return false
+        return recentsClearCache.getOrPut(view) {
+            var cur: View? = view
+            var depth = 0
+            while (cur != null && depth < 6) {
+                if (cur.javaClass.simpleName in recentsClearClasses) return@getOrPut true
+                if (cur.id != View.NO_ID) {
+                    val entryName = runCatching { cur.resources.getResourceEntryName(cur.id) }.getOrNull()
+                    if (entryName != null && entryName in recentsClearIds) return@getOrPut true
+                }
+                cur = cur.parent as? View
+                depth++
             }
-            cur = cur.parent as? View
-            depth++
+            false
         }
-        return false
     }
 
     fun drawLayerBlur(drawable: Drawable, canvas: Canvas): Boolean {
@@ -435,7 +463,7 @@ internal object NativeLauncherGlass {
                 launcher = feature == LiquidGlassFeature.LAUNCHER,
             )
             if (feature == LiquidGlassFeature.RECENTS) {
-                RecentsBackdrop.drawLayerOverlay(host, targetCanvas)
+                RecentsBackdrop.drawButtonOverlay(host, targetCanvas)
             }
         }
     }
@@ -482,7 +510,7 @@ internal object NativeLauncherGlass {
             // ColorOS maps one window-sized backdrop image onto the canvas the node is drawn into.
             // Inside a folder-sized effect layer the whole wallpaper is squeezed into the folder,
             // so the glass has to be the node's own backdrop effect, drawn directly like stock.
-            if (!syncBackdropGlass(drawable, entry)) return false
+            if (!syncBackdropGlass(drawable, entry, host, settings, bounds.width(), bounds.height())) return false
             canvas.drawRenderNode(blurNode)
             return true
         }
@@ -497,6 +525,9 @@ internal object NativeLauncherGlass {
                 targetCanvas.drawRenderNode(blurNode)
             } else {
                 drawOriginal(targetCanvas)
+            }
+            if (feature == LiquidGlassFeature.RECENTS && blurNode != null) {
+                RecentsBackdrop.drawButtonOverlay(host, targetCanvas)
             }
         }
     }
@@ -547,6 +578,12 @@ internal object NativeLauncherGlass {
         feature: LiquidGlassFeature,
     ) {
         val entry = entries.getValue(drawable)
+        if (entry.lastSettings == settings && entry.lastFeature == feature &&
+            entry.lastWidth == width && entry.lastHeight == height &&
+            NativeLiquidGlass.isDirectBlurTarget(drawable)
+        ) {
+            return
+        }
         val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
         val shortDp = min(width, height) / density
         val recents = feature == LiquidGlassFeature.RECENTS
@@ -560,7 +597,7 @@ internal object NativeLauncherGlass {
         } else {
             LiquidGlassParams.launcherRole(entry.type, shortDp)
         }
-        val nativeRadius = if (smallFolder && settings.glassCornerRadiusDp <= 0) {
+        val nativeRadius = if (smallFolder && settings.radiusFor(feature) <= 0) {
             smallFolderRadius(drawable)
         } else {
             null
@@ -582,7 +619,7 @@ internal object NativeLauncherGlass {
             highlightEnabled = true,
             tintEnabled = settings.shadeGlassWhiteVeil,
             fixedRadius = nativeRadius,
-            radiusDp = settings.glassCornerRadiusDp,
+            radiusDp = eff.glassCornerRadiusDp,
             dispersion = settings.dispersion,
             opacityScale = opacityScale,
             opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
@@ -590,6 +627,8 @@ internal object NativeLauncherGlass {
         )
         entry.lastSettings = settings
         entry.lastFeature = feature
+        entry.lastWidth = width
+        entry.lastHeight = height
         entry.lastRole = role
         entry.lastRadius = nativeRadius
         entry.lastSmallFolder = smallFolder
@@ -947,15 +986,39 @@ internal object NativeLauncherGlass {
         }
     }
 
-    private fun syncBackdropGlass(drawable: Drawable, entry: Entry): Boolean = runCatching {
+    private fun syncBackdropGlass(
+        drawable: Drawable,
+        entry: Entry,
+        host: View,
+        settings: PanelSettings,
+        width: Int,
+        height: Int,
+    ): Boolean = runCatching {
         val current = field(drawable, "mRenderEffect") as? RenderEffect
         if (!entry.hasOriginalRenderEffect) {
             entry.originalRenderEffect = current
             entry.hasOriginalRenderEffect = true
         }
+        val nightMode = host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val now = android.os.SystemClock.uptimeMillis()
+        val cached = entry.backdropGlass
+        if (cached != null && current === cached &&
+            entry.lastBackdropSettings == settings &&
+            entry.lastBackdropWidth == width &&
+            entry.lastBackdropHeight == height &&
+            entry.lastBackdropNight == nightMode &&
+            now - entry.lastBackdropUptimeMs < MATERIAL_COLOR_TTL_MS
+        ) {
+            return@runCatching true
+        }
         val glass = NativeLiquidGlass.backdropEffect(drawable) ?: return@runCatching false
         if (current !== glass) bindBackdropEffect(drawable, glass)
         entry.backdropGlass = glass
+        entry.lastBackdropSettings = settings
+        entry.lastBackdropWidth = width
+        entry.lastBackdropHeight = height
+        entry.lastBackdropNight = nightMode
+        entry.lastBackdropUptimeMs = now
         true
     }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Launcher backdrop glass failed", it) }.getOrDefault(false)
 
@@ -971,9 +1034,11 @@ internal object NativeLauncherGlass {
                 entry.originalRenderEffect = currentEffect
                 entry.hasOriginalRenderEffect = true
             }
-            val eff = settings.forFeature(feature)
-            // In overview the backdrop has already been blurred by OplusDepthController.
-            val normalizedPx = if (feature == LiquidGlassFeature.RECENTS) 0f else eff.effectiveOpticalParams(settings.glassStyle).blurRadius.toFloat()
+            // Pass the composited overview through unchanged. NativeLiquidGlass
+            // applies the button blur once for both launcher drawable types.
+            val normalizedPx = if (feature == LiquidGlassFeature.RECENTS) 0f else {
+                settings.forFeature(feature).effectiveOpticalParams(settings.glassStyle).blurRadius.toFloat()
+            }
             if (entry.appliedRenderBlurPx == normalizedPx && currentEffect === entry.appliedRenderEffect) {
                 return
             }

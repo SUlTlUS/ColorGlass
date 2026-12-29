@@ -58,7 +58,20 @@ internal object ControlCenterSmallTilePolicy {
 }
 
 internal object NativeControlCenterTiles {
-    private val savedOutlines = WeakHashMap<Drawable, Any>()
+    private val savedOutlines = WeakHashMap<Drawable, Any?>()
+    private val customOutlines = WeakHashMap<View, Pair<Float, ViewOutlineProvider>>()
+
+    private fun roundedOutline(tile: View, radius: Float): ViewOutlineProvider? {
+        customOutlines[tile]?.let { if (it.first == radius) return it.second }
+        return runCatching {
+            val type = Class.forName("com.oplusos.systemui.common.outline.RoundRectOutlineProvider",
+                false, tile.javaClass.classLoader)
+            val provider = type.getConstructor(Float::class.javaPrimitiveType, Float::class.javaObjectType)
+                .newInstance(radius, null) as ViewOutlineProvider
+            customOutlines[tile] = radius to provider
+            provider
+        }.getOrNull()
+    }
     private val savedViewOutlines = WeakHashMap<View, ViewOutlineProvider?>()
 
     private fun resolveOvalOutline(loader: ClassLoader?): Any? = runCatching {
@@ -68,6 +81,36 @@ internal object NativeControlCenterTiles {
             loader,
         ).getField("INSTANCE").get(null)
     }.getOrNull()
+
+    // A card can stay bound while the user changes the radius. Refresh its existing
+    // drawable and both clipping layers without touching the circular battery indicator.
+    fun syncDeviceCard(host: View, settings: PanelSettings, previous: PanelSettings?) {
+        var card = host
+        for (depth in 0..3) {
+            if (ControlCenterGlassRouting.isSquareDeviceCard(card.javaClass.name)) break
+            card = card.parent as? View ?: return
+        }
+        if (!ControlCenterGlassRouting.isSquareDeviceCard(card.javaClass.name)) return
+        val dp = ControlCenterGlassRouting.deviceRadiusDp(settings, 0)
+        if (dp == null && (previous == null || ControlCenterGlassRouting.deviceRadiusDp(previous, 0) == null)) return
+        runCatching {
+            val drawable = Reflect.call(card, "getBlurDrawable") ?: return
+            val utils = Class.forName("com.oplus.deviceplugin.sdk.utils.PluginUtils", false, card.javaClass.classLoader)
+            val corner = utils.getDeclaredMethod("getSeparateSmoothCorner",
+                android.content.res.Resources::class.java, Int::class.javaPrimitiveType).invoke(null, card.resources, 0) ?: return
+            val radius = dp?.let { LiquidGlassParams.controlCenterRadius(
+                card.width.toFloat(), card.height.toFloat(), card.resources.displayMetrics.density, it,
+            ) } ?: Reflect.call(corner, "getRadius") as Float
+            Reflect.call(drawable, "setCornerRadius", radius, if (dp == null) Reflect.call(corner, "getWeight") else 0f)
+            val outline = Reflect.call(drawable, "getPathProvider") as? ViewOutlineProvider ?: return
+            for (view in listOf(card, host).distinct()) {
+                if (view.clipToOutline) {
+                    view.outlineProvider = outline
+                    view.invalidateOutline()
+                }
+            }
+        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Device card corner update failed", it) }
+    }
 
     fun findSmallTileAncestor(view: View): View? {
         val names = ArrayList<String>(8)
@@ -100,7 +143,17 @@ internal object NativeControlCenterTiles {
         if (tileView == null) return
         val effectiveSettings = settings ?: PanelSettings.read(tileView.context)
         val enableRound = ControlCenterSmallTilePolicy.isEnabled(effectiveSettings)
-        val oval = resolveOvalOutline(tileView.javaClass.classLoader) ?: return
+        val dp = effectiveSettings.radiusFor(LiquidGlassFeature.CONTROL_CENTER)
+        val outline = when {
+            enableRound -> resolveOvalOutline(tileView.javaClass.classLoader) as? ViewOutlineProvider
+            effectiveSettings.enabled && effectiveSettings.controlCenterLiquidGlass && dp > 0 -> {
+                val bg = runCatching { Reflect.call(tileView, "getBg") as? View }.getOrNull() ?: tileView
+                val px = LiquidGlassParams.controlCenterRadius(bg.width.toFloat(), bg.height.toFloat(),
+                    bg.resources.displayMetrics.density, dp)
+                px?.let { roundedOutline(tileView, it) }
+            }
+            else -> null
+        }
 
         val candidateDrawables = ArrayList<Drawable>(4)
         for ((getter, fieldName) in arrayOf(
@@ -116,17 +169,17 @@ internal object NativeControlCenterTiles {
 
         synchronized(savedOutlines) {
             for (drawable in candidateDrawables) {
-                syncDrawableOutline(drawable, oval, enableRound)
+                syncDrawableOutline(drawable, outline)
             }
         }
 
         val bgView = runCatching { Reflect.call(tileView, "getBg") as? View }.getOrNull()
-        if (bgView != null && oval is ViewOutlineProvider) {
+        if (bgView != null) {
             synchronized(savedViewOutlines) {
-                if (enableRound) {
-                    if (bgView.outlineProvider !== oval) {
-                        savedViewOutlines.putIfAbsent(bgView, bgView.outlineProvider)
-                        bgView.outlineProvider = oval
+                if (outline != null) {
+                    if (bgView.outlineProvider !== outline) {
+                        if (!savedViewOutlines.containsKey(bgView)) savedViewOutlines[bgView] = bgView.outlineProvider
+                        bgView.outlineProvider = outline
                         bgView.invalidateOutline()
                     }
                 } else if (savedViewOutlines.containsKey(bgView)) {
@@ -137,26 +190,19 @@ internal object NativeControlCenterTiles {
         }
     }
 
-    private fun syncDrawableOutline(drawable: Drawable, oval: Any, enableRound: Boolean) {
+    private fun syncDrawableOutline(drawable: Drawable, outline: ViewOutlineProvider?) {
         val current = runCatching { Reflect.call(drawable, "getPathProvider") }.getOrElse { return }
-        if (enableRound) {
-            if (current != null && current !== oval) {
-                savedOutlines[drawable] = current
-            }
-            if (current !== oval) {
-                runCatching {
-                    Reflect.call(drawable, "setPathProvider", oval)
-                    Reflect.call(drawable, "invalidatePath")
-                }
-            }
+        val next = if (outline != null) {
+            if (current === outline) return
+            if (!savedOutlines.containsKey(drawable)) savedOutlines[drawable] = current
+            outline
         } else {
-            val stock = savedOutlines.remove(drawable) ?: return
-            if (current === oval) {
-                runCatching {
-                    Reflect.call(drawable, "setPathProvider", stock)
-                    Reflect.call(drawable, "invalidatePath")
-                }
-            }
+            if (!savedOutlines.containsKey(drawable)) return
+            savedOutlines.remove(drawable)
+        }
+        runCatching {
+            Reflect.call(drawable, "setPathProvider", next)
+            Reflect.call(drawable, "invalidatePath")
         }
     }
 }

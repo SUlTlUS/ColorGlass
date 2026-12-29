@@ -26,6 +26,11 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal fun isStatusBarCapsuleClass(name: String): Boolean =
+    name.startsWith("com.oplus.systemui.plugins.seedling.capsule.") ||
+        name.startsWith("com.oplus.systemui.plugins.capsule.") ||
+        name.startsWith("com.oplus.systemui.statusbar.seeding.")
+
 internal object NotificationFeatureRouting {
     fun useHeadsUpRowFlag(inStack: Boolean, mode: String?): Boolean =
         !inStack || mode?.startsWith("SHADE_") != true
@@ -64,6 +69,17 @@ internal enum class ControlCenterGlassSurface {
 }
 
 internal object ControlCenterGlassRouting {
+    private const val DEVICE_CARD_PACKAGE = "com.oplus.deviceplugin.sdk.ui.view.separatecardview."
+
+    fun isSquareDeviceCard(name: String): Boolean =
+        name == DEVICE_CARD_PACKAGE + "SquareDeviceCardView" ||
+            name == DEVICE_CARD_PACKAGE + "SquareEntranceCardView"
+
+    fun deviceRadiusDp(settings: PanelSettings, shapeType: Int): Int? {
+        if (shapeType != 0 || !isEnabled(settings, ControlCenterGlassSurface.SLIDER_OR_DEVICE)) return null
+        return settings.radiusFor(LiquidGlassFeature.CONTROL_CENTER).takeIf { it > 0 }
+    }
+
     fun classify(ancestorClassNames: List<String>): ControlCenterGlassSurface {
         if (ancestorClassNames.any { name ->
                 name.contains("ViewDialog") ||
@@ -98,6 +114,7 @@ internal object ControlCenterGlassRouting {
                 name.contains("SeekBar") ||
                     name.contains("Slider") ||
                     name.contains("MyDevice") ||
+                    isSquareDeviceCard(name) ||
                     name.contains("DeviceControl") ||
                     name.contains("Brightness") ||
                     name.contains("OplusQsVolume")
@@ -186,6 +203,7 @@ internal object NativeSystemUiGlass {
     private val capsuleEarMap = WeakHashMap<Drawable, CapsuleEarState>()
     private val affordanceBlurCache = WeakHashMap<Drawable, AffordanceBlurEntry>()
     private val fluidCardBlurs = WeakHashMap<View, Drawable>()
+    private val fluidCardSurfaces = WeakHashMap<View, WeakReference<SurfaceControl>>()
     private val fluidCardStockBackgrounds = WeakHashMap<View, Drawable?>()
     private val fluidCardViewRootManagers = WeakHashMap<View, WeakReference<Any>>()
     private val fluidTopGradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -226,6 +244,11 @@ internal object NativeSystemUiGlass {
 
     fun initClassLoader(loader: ClassLoader?) {
         if (loader != null) systemUiClassLoader = loader
+    }
+
+    fun deviceCardRadiusDp(shapeType: Int): Int? {
+        val context = resolveSystemUiAppContext() ?: return null
+        return ControlCenterGlassRouting.deviceRadiusDp(PanelSettings.read(context), shapeType)
     }
 
     private fun resolveSystemUiAppContext(fallback: Context? = null): Context? {
@@ -366,6 +389,7 @@ internal object NativeSystemUiGlass {
             while (iter.hasNext()) {
                 val (host, entry) = iter.next()
                 if (isFloatingHostDead(host, entry, nowMs)) {
+                    FloatingCardGlow.detach(host)
                     runCatching { host.removeOnAttachStateChangeListener(entry.listener) }
                     iter.remove()
                 }
@@ -436,6 +460,7 @@ internal object NativeSystemUiGlass {
     }
 
     private fun unregisterFloatingBlurHost(host: View) {
+        FloatingCardGlow.detach(host)
         val shouldRelease: Boolean
         val nowMs = SystemClock.uptimeMillis()
         synchronized(floatingBlurHosts) {
@@ -446,6 +471,7 @@ internal object NativeSystemUiGlass {
             while (iter.hasNext()) {
                 val (other, entry) = iter.next()
                 if (isFloatingHostDead(other, entry, nowMs)) {
+                    FloatingCardGlow.detach(other)
                     runCatching { other.removeOnAttachStateChangeListener(entry.listener) }
                     iter.remove()
                 }
@@ -781,6 +807,7 @@ internal object NativeSystemUiGlass {
         if (!settings.enabled) return false
         if (view == null) return shouldHideNotificationStroke(ctx)
         return when {
+            inStatusBarCapsule(view) -> false
             isFluidCloudCardHost(view) -> settings.fluidCloudLiquidGlass
             isHeadsUpNotificationHost(view) || isFullScreenBannerHost(view) -> settings.headsUpLiquidGlass
             isControlCenterHost(view) -> isControlCenterSurfaceEnabled(settings, view)
@@ -897,6 +924,7 @@ internal object NativeSystemUiGlass {
     }
 
     fun syncFluidCardBlur(cardBgView: View, viewRootManager: Any? = null, gradientOverlayView: View? = null) {
+        if (skipCapsuleBlur(cardBgView)) return
         if (viewRootManager != null) {
             fluidCardViewRootManagers[cardBgView] = WeakReference(viewRootManager)
         }
@@ -909,10 +937,10 @@ internal object NativeSystemUiGlass {
         }
         val active = fluidCardBlurs[cardBgView]
         if (active != null && cardBgView.background === active && NativeLiquidGlass.isDirectBlurTarget(active)) {
-            val viewRootImpl = runCatching { Reflect.call(cardBgView, "getViewRootImpl") }.getOrNull()
-            val currentSurface = runCatching { viewRootImpl?.let { Reflect.call(it, "getSurfaceControl") as? SurfaceControl } }.getOrNull()
-            val activeSurface = runCatching { Reflect.call(active, "getSurfaceControl") as? SurfaceControl }.getOrNull()
-            if (currentSurface != null && currentSurface.isValid && activeSurface === currentSurface) {
+            // Compare the surface passed to this card's constructor. The vendor drawable
+            // does not consistently expose the same Java wrapper via getSurfaceControl().
+            val currentSurface = resolveSurfaceControl(cardBgView)
+            if (currentSurface != null && fluidCardSurfaces[cardBgView]?.get() === currentSurface) {
                 if (!floatingBlurActive || !isFloatingHostRegistered(cardBgView)) {
                     registerFloatingBlurHost(cardBgView, currentSurface, isHeadsUp = false)
                 }
@@ -927,6 +955,7 @@ internal object NativeSystemUiGlass {
         viewRootManager: Any? = null,
         gradientOverlayView: View? = null,
     ): Boolean {
+        if (skipCapsuleBlur(cardBgView)) return false
         if (viewRootManager != null) {
             fluidCardViewRootManagers[cardBgView] = WeakReference(viewRootManager)
         }
@@ -993,6 +1022,9 @@ internal object NativeSystemUiGlass {
                 fluidCardStockBackgrounds[cardBgView] = cardBgView.background
             }
             fluidCardStockBackgrounds[cardBgView]?.let { NativeLiquidGlass.rememberDirectColor(blurDrawable, it) }
+            if (!NativeLiquidGlass.hasSavedDirectColor(blurDrawable)) {
+                NativeLiquidGlass.rememberDirectColorArgb(blurDrawable, resolveFluidCardColor(cardBgView.context))
+            }
             // Clear any previous SurfaceFlinger BackgroundBlurDrawable region on this ViewRootManager.
             val vrm = viewRootManager
                 ?: fluidCardViewRootManagers[cardBgView]?.get()
@@ -1030,15 +1062,17 @@ internal object NativeSystemUiGlass {
                 opacityScale = eff.glassOpacityScale(),
                 opticalParams = opticalParams,
                 scope = LiquidGlassScope.NOTIFICATION,
-                radiusDp = settings.glassCornerRadiusDp,
+                radiusDp = eff.glassCornerRadiusDp,
             )
             affordanceBlurCache[blurDrawable] = AffordanceBlurEntry(
                 host = WeakReference(cardBgView),
                 scope = LiquidGlassScope.NOTIFICATION,
                 role = LiquidGlassSurfaceRole.PANEL,
                 lastSettings = settings,
+                lastFeature = LiquidGlassFeature.FLUID_CLOUD,
             )
             fluidCardBlurs[cardBgView] = blurDrawable
+            fluidCardSurfaces[cardBgView] = WeakReference(surfaceControl)
             ensureMotionTracker(cardBgView, blurDrawable)
             cardBgView.outlineProvider = null
             cardBgView.clipToOutline = false
@@ -1065,6 +1099,7 @@ internal object NativeSystemUiGlass {
 
     fun detachFluidCardBlur(cardBgView: View, restoreStockBackground: Boolean = false) {
         unregisterFloatingBlurHost(cardBgView)
+        fluidCardSurfaces.remove(cardBgView)
         val old = fluidCardBlurs.remove(cardBgView) ?: return
         runCatching { Reflect.call(old, "removeBlurDrawable", false) }
         affordanceBlurCache.remove(old)
@@ -1123,6 +1158,8 @@ internal object NativeSystemUiGlass {
     fun onMediaCoverCleared() {
         mediaCoverColorArgb = 0
     }
+
+    fun currentMediaCoverColor(): Int = mediaCoverColorArgb
 
     fun resolveMediaRimColor(host: View): Int {
         var cur: Any? = host
@@ -1427,6 +1464,9 @@ internal object NativeSystemUiGlass {
                 val host = entry.host?.get() ?: return
                 val proxy = entry.proxy ?: return
                 val settings = PanelSettings.read(host.context)
+                if (entry.lastSettings != settings) {
+                    NativeControlCenterTiles.syncDeviceCard(host, settings, entry.lastSettings)
+                }
                 val smallTile = NativeControlCenterTiles.findSmallTileAncestor(host)
                 if (smallTile != null) {
                     NativeControlCenterTiles.syncTileView(smallTile, settings)
@@ -1458,7 +1498,7 @@ internal object NativeSystemUiGlass {
                             opacityScale = eff.glassOpacityScale(),
                             opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
                             scope = LiquidGlassScope.CONTROL_CENTER,
-                            radiusDp = settings.glassCornerRadiusDp,
+                            radiusDp = eff.glassCornerRadiusDp,
                             forceCapsule = forceCapsule,
                         )) {
                         entry.lastSettings = settings
@@ -1521,7 +1561,7 @@ internal object NativeSystemUiGlass {
                     opacityScale = eff.glassOpacityScale(),
                     opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
                     scope = LiquidGlassScope.NOTIFICATION,
-                    radiusDp = settings.glassCornerRadiusDp,
+                    radiusDp = eff.glassCornerRadiusDp,
                 )) {
                 entry.lastSettings = settings
                 entry.lastFeature = feature
@@ -1779,7 +1819,7 @@ internal object NativeSystemUiGlass {
                     opacityScale = eff.glassOpacityScale(),
                     opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
                     scope = LiquidGlassScope.NOTIFICATION,
-                    radiusDp = settings.glassCornerRadiusDp,
+                    radiusDp = eff.glassCornerRadiusDp,
                 )) {
                 entry.lastSettings = settings
                 entry.lastFeature = feature
@@ -1838,7 +1878,7 @@ internal object NativeSystemUiGlass {
                             opacityScale = eff.glassOpacityScale(),
                             opticalParams = eff.effectiveOpticalParams(liveSettings.glassStyle),
                             scope = LiquidGlassScope.NOTIFICATION,
-                            radiusDp = liveSettings.glassCornerRadiusDp,
+                            radiusDp = eff.glassCornerRadiusDp,
                         )
                     ) {
                         notifEntry.lastSettings = liveSettings
@@ -1874,9 +1914,9 @@ internal object NativeSystemUiGlass {
         return try {
             NativeLiquidGlass.clearPlatformShader(drawable)
             val drawn = NativeLiquidGlass.draw(drawable, canvas, drawOriginal)
-            if (drawn && isFluidCloudCardHost(host)) {
+            if (drawn && controlEntry.role == LiquidGlassSurfaceRole.PANEL) {
                 controlEntry.lastSettings?.let { settings ->
-                    drawFluidCloudTopGradientIfNeeded(canvas, host, drawable, settings)
+                    drawFloatingCardEffects(canvas, host, drawable, settings, controlEntry.lastFeature)
                 }
             }
             drawn
@@ -1929,6 +1969,7 @@ internal object NativeSystemUiGlass {
                     opacityScale = eff.glassOpacityScale(),
                     opticalParams = optics,
                     scope = LiquidGlassScope.LOCKSCREEN,
+                    radiusDp = eff.glassCornerRadiusDp,
                 )
             } else if (NativeLiquidGlass.isDirectBlurTarget(drawable)) {
                 NativeLiquidGlass.detachDrawable(drawable)
@@ -1957,6 +1998,7 @@ internal object NativeSystemUiGlass {
                     opacityScale = eff.glassOpacityScale(),
                     opticalParams = eff.effectiveOpticalParams(settings.glassStyle),
                     scope = LiquidGlassScope.LOCKSCREEN,
+                    radiusDp = eff.glassCornerRadiusDp,
                 )) {
                 entry.lastSettings = settings
             }
@@ -1990,6 +2032,7 @@ internal object NativeSystemUiGlass {
                     opacityScale = eff.glassOpacityScale(),
                     opticalParams = optics,
                     scope = LiquidGlassScope.LOCKSCREEN,
+                    radiusDp = eff.glassCornerRadiusDp,
                 )) {
                 ensureMotionTracker(host, blurDrawable)
             }
@@ -2045,7 +2088,7 @@ internal object NativeSystemUiGlass {
                             opacityScale = eff.glassOpacityScale(),
                             opticalParams = opticalParams,
                             scope = entry.scope,
-                            radiusDp = settings.glassCornerRadiusDp,
+                            radiusDp = eff.glassCornerRadiusDp,
                         )) {
                         entry.lastSettings = settings
                         entry.lastFeature = feature
@@ -2097,7 +2140,7 @@ internal object NativeSystemUiGlass {
                             opacityScale = eff.glassOpacityScale(),
                             opticalParams = opticalParams,
                             scope = entry.scope,
-                            radiusDp = settings.glassCornerRadiusDp,
+                            radiusDp = eff.glassCornerRadiusDp,
                         )
                         entry.lastSettings = settings
                         entry.lastFeature = feature
@@ -2110,20 +2153,29 @@ internal object NativeSystemUiGlass {
             val entry = affordanceBlurCache[drawable]
             val host = entry?.host?.get()
             val settings = entry?.lastSettings
-            if (host != null && settings != null && isFluidCloudCardHost(host)) {
-                drawFluidCloudTopGradientIfNeeded(canvas, host, drawable, settings)
+            if (host != null && settings != null && entry.role == LiquidGlassSurfaceRole.PANEL) {
+                drawFloatingCardEffects(canvas, host, drawable, settings, entry.lastFeature)
             }
         }
         return drawn
     }
 
-    private fun drawFluidCloudTopGradientIfNeeded(
+    private fun drawFloatingCardEffects(
+        canvas: Canvas, host: View, drawable: Drawable, settings: PanelSettings, feature: LiquidGlassFeature?,
+    ) {
+        if (feature == LiquidGlassFeature.FLUID_CLOUD) {
+            // Each expanded card owns a separate display list, including the last
+            // visible item. Redraw its glass and glow together on the same canvas.
+            FloatingCardGlow.draw(canvas, host, drawable, feature, settings)
+        }
+    }
+
+    internal fun drawCardBlackGradient(
         canvas: Canvas,
         host: View,
         drawable: Drawable,
         settings: PanelSettings,
     ) {
-        if (!settings.enabled || !settings.fluidCloudLiquidGlass || !settings.fluidCloudTopGradient) return
         val bounds = drawable.bounds
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
@@ -2153,7 +2205,7 @@ internal object NativeSystemUiGlass {
             w,
             h,
             density,
-            settings.glassCornerRadiusDp,
+            settings.radiusFor(LiquidGlassFeature.FLUID_CLOUD),
         ) ?: (min(w, h) * 0.5f)
         canvas.drawRoundRect(fluidTopGradientRect, radius, radius, fluidTopGradientPaint)
     }
@@ -2218,6 +2270,24 @@ internal object NativeSystemUiGlass {
         return insideNotificationRow && hasMenuMarker
     }
 
+    internal fun resolveFluidCardColor(context: Context): Int {
+        val res = context.resources
+        val packages = listOf("com.oplus.systemui.plugins", context.packageName)
+            .filter { it.isNotBlank() }
+            .distinct()
+        val names = listOf("card_background_mix_color", "card_background_color_no_blur")
+        for (name in names) {
+            for (pkg in packages) {
+                val id = res.getIdentifier(name, "color", pkg)
+                if (id != 0) {
+                    val color = runCatching { res.getColor(id, context.theme) }.getOrDefault(0)
+                    if (color ushr 24 != 0) return color
+                }
+            }
+        }
+        return 0
+    }
+
     private fun stripDirectBlurNativeEffects(
         blurDrawable: Drawable,
         targetRadius: Int,
@@ -2227,6 +2297,9 @@ internal object NativeSystemUiGlass {
             NativeLiquidGlass.refreshShortcutMaterial(blurDrawable)
         } else {
             NativeLiquidGlass.rememberDirectColor(blurDrawable)
+            if (host != null && !NativeLiquidGlass.hasSavedDirectColor(blurDrawable) && isFluidCloudCardHost(host)) {
+                NativeLiquidGlass.rememberDirectColorArgb(blurDrawable, resolveFluidCardColor(host.context))
+            }
         }
         runCatching { Reflect.call(blurDrawable, "setGradientStrokeLineParams", null) }
         runCatching { Reflect.call(blurDrawable, "setOpticsParams", null) }
@@ -2319,8 +2392,25 @@ internal object NativeSystemUiGlass {
         return false
     }
 
+    // BackgroundUtils is shared by the expanded card and the compact status bar island.
+    private fun inStatusBarCapsule(host: View): Boolean {
+        var current: View? = host
+        var depth = 0
+        while (current != null && depth++ < 8) {
+            if (isStatusBarCapsuleClass(current.javaClass.name)) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun skipCapsuleBlur(host: View): Boolean {
+        if (!inStatusBarCapsule(host)) return false
+        if (fluidCardBlurs.containsKey(host)) detachFluidCardBlur(host, restoreStockBackground = true)
+        return true
+    }
+
     private fun isFluidCloudCardHost(host: View): Boolean {
-        if (fluidCardBlurs.containsKey(host)) return true
+        if (fluidCardBlurs.containsKey(host)) return !inStatusBarCapsule(host)
         val simple = host.javaClass.simpleName
         if (simple == "NotificationBackgroundView" || simple.contains("Scrim") || simple.contains("CapsuleEarView")) {
             return false
@@ -2331,14 +2421,12 @@ internal object NativeSystemUiGlass {
         while (cur is View && depth < 8) {
             val name = cur.javaClass.name
             if (name.contains("Scrim") || excludedHostMarkers.any { name.contains(it) } ||
-                name.contains("CapsuleEarView")) {
+                name.contains("CapsuleEarView") || isStatusBarCapsuleClass(name)) {
                 return false
             }
             if (name.startsWith("com.oplus.systemui.plugins.seedling.") ||
                 name.startsWith("com.oplus.systemui.plugins.shared.template.") ||
                 name.startsWith("com.oplus.systemui.plugins.livealert.") ||
-                name.startsWith("com.oplus.systemui.plugins.capsule.") ||
-                name.startsWith("com.oplus.systemui.statusbar.seeding.") ||
                 name.contains("PageBackgroundView") ||
                 name.contains("MediaBackGroundView") ||
                 name.contains("Seedling", ignoreCase = true) ||
@@ -2462,7 +2550,8 @@ internal object NativeSystemUiGlass {
                     name.contains("SimpleHeader", ignoreCase = true))) {
                 matchedNotifControl = true
             }
-            if (!matchedControlCenter && controlCenterPrefixes.any { name.startsWith(it) }) {
+            if (!matchedControlCenter && (ControlCenterGlassRouting.isSquareDeviceCard(name) ||
+                    controlCenterPrefixes.any { name.startsWith(it) })) {
                 matchedControlCenter = true
             }
             current = current.parent

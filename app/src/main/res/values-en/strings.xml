@@ -28,7 +28,14 @@
     <string name="test_heads_up_notif_body">Previewing heads-up Liquid Glass effect. Tap to dismiss.</string>
     <string name="test_heads_up_permission_denied">Please grant notification permission first</string>
     <string name="fluid_cloud_liquid_glass_title">Fluid Cloud Expanded</string>
-    <string name="fluid_cloud_top_gradient_title">Fluid Cloud Top Dark Gradient</string>
+    <string name="card_effect_title">Top effect %1$d</string>
+    <string name="card_effect_none">None</string>
+    <string name="card_effect_black">Black gradient</string>
+    <string name="card_effect_glow">Flowing gradient</string>
+    <string name="card_effect_dots">Dots</string>
+    <string name="card_effect_dots_ripple">Interactive dots</string>
+    <string name="cloud_player">Player</string>
+    <string name="cloud_other">Other cards</string>
     <string name="control_center_liquid_glass_title">Control Center</string>
     <string name="switch_control_center_round_small_tiles">Circular Small QS Tiles</string>
     <string name="switch_control_center_top_buttons_glass">Top Header Buttons Glass</string>
@@ -63,7 +70,7 @@
     <string name="lockscreen_clock_liquid_glass_title">Lock Screen Clock</string>
     <string name="shade_glass_white_veil_title">Translucent White Veil</string>
     <string name="glass_corner_radius_title">Corner Radius</string>
-    <string name="glass_corner_radius_value">Corner Radius · %1$d dp</string>
+    <string name="glass_corner_radius_value">Corner Radius · %1$s dp</string>
     <string name="shade_overlay_tone_title">Backdrop Overlay Tone</string>
     <string name="shade_overlay_opacity_title">Backdrop Overlay Opacity</string>
     <string name="shade_blur_scale_title">Backdrop Blur Strength</string>

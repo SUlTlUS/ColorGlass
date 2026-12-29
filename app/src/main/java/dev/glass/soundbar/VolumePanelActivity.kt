@@ -28,6 +28,10 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +51,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import dev.liquidglass.GlassButton
+import dev.liquidglass.GlassBackdropProvider
+import dev.liquidglass.GlassMenuAction
+import dev.liquidglass.GlassMenuMaterialScope
+import dev.liquidglass.GlassMorphMenu
+import dev.liquidglass.currentGlassHighlight
 import dev.liquidglass.backdrop.backdrops.layerBackdrop
 import dev.liquidglass.backdrop.backdrops.rememberCanvasBackdrop
 import dev.liquidglass.backdrop.backdrops.rememberLayerBackdrop
@@ -106,6 +115,11 @@ private fun VolumePanelPage(
     }
 
     var settings by remember { mutableStateOf(PanelSettings.local(context)) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuMounted by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    var anchorView by remember { mutableStateOf<android.view.View?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     var panelAdjustment by rememberSaveable { mutableStateOf(PanelAdjustment.RADIUS) }
     var panelInspectorVisible by rememberSaveable { mutableStateOf(false) }
     var iconColorStream by rememberSaveable { mutableIntStateOf(0) }
@@ -132,7 +146,7 @@ private fun VolumePanelPage(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
     ) {
         Ios27AndroidDesignBehavior(systemDensity) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
                 val source = if (native) Modifier else Modifier.layerBackdrop(pageBackdrop as dev.liquidglass.backdrop.backdrops.LayerBackdrop)
                 Box(Modifier.fillMaxSize().background(colors.page).then(source)) {
                     Ios27PageContent(
@@ -145,6 +159,21 @@ private fun VolumePanelPage(
                         VolumePanelDetailContent(
                             settings = settings,
                             lifecycle = lifecycle,
+                            materialRow = {
+                                MaterialPopupRow(
+                                    selected = settings.materialStyle(),
+                                    hideValue = !native && menuMounted,
+                                    onAnchorRect = { anchor = it },
+                                    onAnchorView = { anchorView = it },
+                                    onAnchorViewRelease = { if (anchorView === it) anchorView = null },
+                                    onClick = {
+                                        if (native || anchor != Rect.Zero) {
+                                            menuMounted = !native
+                                            menuOpen = true
+                                        }
+                                    },
+                                )
+                            },
                             onChange = ::saveSettings,
                             onOpenLiquidGlass = {
                                 context.startActivity(
@@ -223,6 +252,43 @@ private fun VolumePanelPage(
                     }
                 }
 
+                val selected = settings.materialStyle()
+                val select: (MaterialStyle) -> Unit = { style ->
+                    if (style != selected) saveSettings(settings.withMaterialStyle(style))
+                    menuOpen = false
+                }
+                if (native) {
+                    NativeMaterialPopupMenu(
+                        expanded = menuOpen,
+                        anchorView = anchorView,
+                        selected = selected,
+                        onSelect = select,
+                        onDismissRequest = { menuOpen = false },
+                    )
+                } else {
+                    val optical = LocalGlassOpticalState.current
+                    GlassBackdropProvider(pageBackdrop) {
+                        GlassMenuMaterialScope(opticalParams = optical.menuOpticalParams(dark)) {
+                            GlassMorphMenu(
+                                expanded = menuOpen && anchor != Rect.Zero,
+                                anchor = anchor.translate(-origin),
+                                actions = MaterialStyle.entries.map { style ->
+                                    GlassMenuAction(
+                                        text = style.title,
+                                        selected = style == selected,
+                                        onClick = { select(style) },
+                                    )
+                                },
+                                dark = dark,
+                                onDismiss = { menuOpen = false },
+                                onReturnComplete = { if (!menuOpen) menuMounted = false },
+                                highlightStyle = currentGlassHighlight(),
+                                sourceSurface = { MaterialPopupValue(selected, colors.secondaryLabel) },
+                                sourceContent = { MaterialPopupValue(selected, colors.secondaryLabel) },
+                            )
+                        }
+                    }
+                }
                 SettingsInspector(
                     title = stringResource(panelAdjustment.titleRes),
                     visible = panelInspectorVisible,

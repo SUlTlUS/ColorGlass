@@ -156,6 +156,33 @@ class LockscreenNotificationRoutingTest {
         )
     }
 
+    @Test fun deviceCenterEntranceUsesTheSameRadiusRoutingAsDeviceButtons() {
+        val prefix = "com.oplus.deviceplugin.sdk.ui.view.separatecardview."
+        for (name in listOf("SquareDeviceCardView", "SquareEntranceCardView")) {
+            val hierarchy = listOf("androidx.constraintlayout.widget.ConstraintLayout",
+                "android.widget.RelativeLayout", prefix + name)
+            assertTrue(ControlCenterGlassRouting.isSquareDeviceCard(prefix + name))
+            assertEquals(ControlCenterGlassSurface.SLIDER_OR_DEVICE, ControlCenterGlassRouting.classify(hierarchy))
+        }
+        assertFalse(ControlCenterGlassRouting.isSquareDeviceCard(prefix + "RectangleEntranceCardView"))
+        assertFalse(ControlCenterGlassRouting.isSquareDeviceCard(prefix + "NoDeviceEntranceCardView"))
+    }
+
+    @Test fun squareDeviceCardsRespectControlCenterRadiusAndDeviceSwitch() {
+        val hierarchy = listOf("androidx.constraintlayout.widget.ConstraintLayout", "android.widget.RelativeLayout",
+            "com.oplus.deviceplugin.sdk.ui.view.separatecardview.SquareDeviceCardView")
+        val settings = PanelSettings(enabled = true, controlCenterLiquidGlass = true,
+            controlCenterSlidersAndDevicesGlass = true, controlCenterRoundSmallTiles = true)
+            .withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 12)
+        assertEquals(ControlCenterGlassSurface.SLIDER_OR_DEVICE, ControlCenterGlassRouting.classify(hierarchy))
+        assertFalse(ControlCenterSmallTilePolicy.isSmallTileHost(hierarchy, 217f, 217f))
+        assertEquals(12, ControlCenterGlassRouting.deviceRadiusDp(settings, 0))
+        assertEquals(null, ControlCenterGlassRouting.deviceRadiusDp(settings, 1))
+        assertEquals(null, ControlCenterGlassRouting.deviceRadiusDp(settings.copy(controlCenterSlidersAndDevicesGlass = false), 0))
+        assertEquals(null, ControlCenterGlassRouting.deviceRadiusDp(settings.copy(controlCenterLiquidGlass = false), 0))
+        assertEquals(null, ControlCenterGlassRouting.deviceRadiusDp(settings.withFeatureRadius(LiquidGlassFeature.CONTROL_CENTER, 0), 0))
+    }
+
     @Test fun classifiesControlCenterTopButtonsSlidersDevicesAndDefaultTiles() {
         assertEquals(
             ControlCenterGlassSurface.TOP_BUTTON,

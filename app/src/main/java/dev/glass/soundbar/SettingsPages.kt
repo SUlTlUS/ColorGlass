@@ -78,6 +78,7 @@ internal fun featureLiquidGlassDetail(settings: PanelSettings, feature: LiquidGl
 internal fun VolumePanelDetailContent(
     settings: PanelSettings,
     lifecycle: Lifecycle,
+    materialRow: @Composable () -> Unit,
     onChange: (PanelSettings) -> Unit,
     onOpenLiquidGlass: () -> Unit,
     onOpenAdjustment: (PanelAdjustment) -> Unit,
@@ -86,12 +87,22 @@ internal fun VolumePanelDetailContent(
 ) {
     MaterialSection(
         settings = settings,
+        materialRow = materialRow,
         onChange = onChange,
         onOpenLiquidGlass = onOpenLiquidGlass,
         onOpenTone = { onOpenAdjustment(PanelAdjustment.TONE) },
     )
+    if (settings.liquidGlassMaterial) {
+        FeatureRadiusSection(settings, LiquidGlassFeature.VOLUME_PANEL, onChange)
+    }
     Ios27ListSection(title = stringResource(R.string.section_adjustments)) {
-        val adjustments = listOf(PanelAdjustment.RADIUS, PanelAdjustment.LENGTH, PanelAdjustment.POSITION)
+        val adjustments = buildList {
+            if (!settings.liquidGlassMaterial || settings.radiusFor(LiquidGlassFeature.VOLUME_PANEL) == 0) {
+                add(PanelAdjustment.RADIUS)
+            }
+            add(PanelAdjustment.LENGTH)
+            add(PanelAdjustment.POSITION)
+        }
         SettingsListRows(adjustments) { adjustment ->
             Ios27ListRow(
                 title = stringResource(adjustment.titleRes),
@@ -569,6 +580,7 @@ internal fun SettingsTabContent(
 
 @Composable
 private fun MaterialSection(
+    materialRow: @Composable () -> Unit,
     settings: PanelSettings,
     onChange: (PanelSettings) -> Unit,
     onOpenLiquidGlass: () -> Unit,
@@ -581,13 +593,18 @@ private fun MaterialSection(
         else -> null
     }
     val rows = buildList {
-        add(MaterialSectionRow.LIQUID_GLASS)
-        add(MaterialSectionRow.TONE)
-        if (settings.materialStyle() == MaterialStyle.COLOR_OS_17) add(MaterialSectionRow.HIGHLIGHT)
+        add(MaterialSectionRow.STYLE)
+        if (settings.liquidGlassMaterial) {
+            add(MaterialSectionRow.LIQUID_GLASS)
+        } else {
+            add(MaterialSectionRow.TONE)
+            add(MaterialSectionRow.HIGHLIGHT)
+        }
     }
     Ios27ListSection(title = stringResource(R.string.section_material)) {
         SettingsListRows(rows) { row ->
             when (row) {
+                MaterialSectionRow.STYLE -> materialRow()
                 MaterialSectionRow.LIQUID_GLASS -> Ios27ListRow(
                     title = stringResource(R.string.liquid_glass_page_title),
                     detail = featureLiquidGlassDetail(settings, LiquidGlassFeature.VOLUME_PANEL),
@@ -611,7 +628,7 @@ private fun MaterialSection(
 private enum class SystemUiGlassSwitchRow {
     VOLUME_PANEL, NOTIFICATION, HEADS_UP, FLUID_CLOUD, CONTROL_CENTER, LOCKSCREEN, LAUNCHER, RECENTS
 }
-private enum class SystemUiGlassParamRow { BLUR_FPS, LIQUID_GLASS, RADIUS }
+private enum class SystemUiGlassParamRow { BLUR_FPS, LIQUID_GLASS }
 private enum class ShadeBackdropRow { SHADE_TONE, SHADE_OPACITY, SHADE_BLUR }
 
 @Composable
@@ -635,7 +652,6 @@ internal fun SystemUiLiquidGlassSection(
     onOpenVolumePanel: () -> Unit,
     onOpenFeature: (LiquidGlassFeature) -> Unit,
 ) {
-    var radiusDp by remember(settings.glassCornerRadiusDp) { mutableStateOf(settings.glassCornerRadiusDp) }
     Ios27ListSection(title = stringResource(R.string.section_liquid_glass_switches)) {
         SettingsListRows(SystemUiGlassSwitchRow.entries) { row ->
             when (row) {
@@ -713,21 +729,53 @@ internal fun SystemUiLiquidGlassSection(
                     detail = liquidGlassDetail,
                     onClick = onOpenLiquidGlass,
                 )
-                SystemUiGlassParamRow.RADIUS -> SettingsSlider(
-                    title = if (radiusDp == 0) stringResource(R.string.glass_corner_radius_title)
-                        else stringResource(R.string.glass_corner_radius_value, radiusDp),
-                    value = radiusDp.toFloat() / PanelSettings.MAX_GLASS_RADIUS_DP,
-                    defaultValue = 0f,
-                    onValueChange = { radiusDp = (it.coerceIn(0f, 1f) * PanelSettings.MAX_GLASS_RADIUS_DP).roundToInt() },
-                    onValueChangeFinished = { onChange(settings.copy(glassCornerRadiusDp = radiusDp)) },
-                    onReset = {
-                        radiusDp = 0
-                        onChange(settings.copy(glassCornerRadiusDp = 0))
-                    },
-                )
             }
         }
     }
+}
+
+@Composable
+internal fun FeatureRadiusSection(settings: PanelSettings, feature: LiquidGlassFeature, onChange: (PanelSettings) -> Unit) {
+    val context = LocalContext.current
+    val defaultDp = remember(context, feature, settings.size, settings.radiusScale) {
+        val pkg = if (feature == LiquidGlassFeature.RECENTS) "com.android.launcher" else "com.android.systemui"
+        LiquidGlassParams.radiusSliderDefault(feature, settings) { name, fallback ->
+            runCatching {
+                val res = context.packageManager.getResourcesForApplication(pkg)
+                res.getDimension(res.getIdentifier(name, "dimen", pkg)) / res.displayMetrics.density
+            }.getOrDefault(fallback)
+        }
+    }
+    val automaticDp = if (PanelSettings.defaultRadiusFor(feature) == 0) defaultDp
+        else LiquidGlassParams.UNIFIED_SYSTEM_UI_RADIUS_DP
+    val currentDp = settings.radiusFor(feature).takeIf { it > 0 }?.toFloat() ?: automaticDp
+    Ios27ListSection {
+        CornerRadiusSlider(currentDp, defaultDp, automaticDp, settings.featureRadii.containsKey(feature.key)) {
+            onChange(settings.withFeatureRadius(feature, it))
+        }
+    }
+}
+
+@Composable
+private fun CornerRadiusSlider(valueDp: Float, defaultDp: Float, automaticDp: Float, overridden: Boolean, onCommit: (Int?) -> Unit) {
+    var radiusDp by remember(valueDp, defaultDp, overridden) { mutableStateOf(valueDp) }
+    val label = remember(radiusDp) { java.text.DecimalFormat("0.##").format(radiusDp) }
+    SettingsSlider(
+        title = stringResource(R.string.glass_corner_radius_value, label),
+        value = radiusDp / PanelSettings.MAX_GLASS_RADIUS_DP,
+        defaultValue = defaultDp / PanelSettings.MAX_GLASS_RADIUS_DP,
+        canReset = overridden || radiusDp != defaultDp,
+        onValueChange = { radiusDp = (it.coerceIn(0f, 1f) * PanelSettings.MAX_GLASS_RADIUS_DP).roundToInt().toFloat() },
+        onValueChangeFinished = {
+            val dp = radiusDp.roundToInt()
+            if (dp == 0) radiusDp = automaticDp
+            onCommit(dp.takeUnless { radiusDp == defaultDp })
+        },
+        onReset = {
+            radiusDp = defaultDp
+            onCommit(null)
+        },
+    )
 }
 
 @Composable

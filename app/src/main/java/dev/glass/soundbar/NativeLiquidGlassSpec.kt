@@ -253,7 +253,19 @@ internal object LiquidGlassParams {
     const val UNIFIED_SYSTEM_UI_RADIUS_DP = 28f
 
     // Circular fit to the folder outline in the 3.5x reference (~82 px).
-    private const val LAUNCHER_RADIUS_DP = 23.35f
+    const val LAUNCHER_RADIUS_DP = 23.35f
+
+    fun radiusSliderDefault(feature: LiquidGlassFeature, settings: PanelSettings, dimension: (String, Float) -> Float): Float =
+        when (feature) {
+            LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> PanelSettings.defaultRadiusFor(feature).toFloat()
+            LiquidGlassFeature.HEADS_UP, LiquidGlassFeature.FLUID_CLOUD, LiquidGlassFeature.LOCKSCREEN -> UNIFIED_SYSTEM_UI_RADIUS_DP
+            LiquidGlassFeature.LAUNCHER -> LAUNCHER_RADIUS_DP
+            LiquidGlassFeature.RECENTS -> dimension("coui_btn_large_height_min", 44f) / 2f
+            LiquidGlassFeature.VOLUME_PANEL -> (
+                dimension("volume_vertical_row_radius_os17", 23f) +
+                    dimension("volume_dialog_recycleview_padding_left", 11f) * settings.size
+                ) * settings.radiusScale
+        }.coerceIn(0f, PanelSettings.MAX_GLASS_RADIUS_DP.toFloat())
 
     // OplusPreviewBackground passes these drawable types to BlurBaseFactory.
     private const val FOLDER_2X2 = 1
@@ -283,11 +295,13 @@ internal object LiquidGlassParams {
         return radius.coerceIn(0f, min(width, height).coerceAtLeast(0f) * 0.5f)
     }
 
-    /**
-     * Unifies visual corner curvature across Control Center and Notification modules of
-     * different sizes by applying a single absolute dp radius clamped to half the short edge,
-     * while preserving circular 1x1 tiles / small round buttons and native slider tracks.
-     */
+    // An explicit control center radius also applies to square buttons and slider fills.
+    fun controlCenterRadius(width: Float, height: Float, density: Float, dp: Int): Float? {
+        if (dp <= 0 || width <= 0f || height <= 0f) return null
+        return min(dp * density.coerceAtLeast(1f), min(width, height) * 0.5f)
+    }
+
+    // Preserve circular buttons and native slider tracks when using automatic geometry.
     fun unifiedSystemUiCornerRadius(
         role: LiquidGlassSurfaceRole,
         width: Float,

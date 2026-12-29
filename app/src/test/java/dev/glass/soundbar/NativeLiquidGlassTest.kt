@@ -6,6 +6,30 @@ import org.junit.Test
 import kotlin.math.PI
 
 class NativeLiquidGlassTest {
+    @Test fun volumeBackgroundsUseSystemRgbAndScopedGlassOpacity() {
+        val settings = PanelSettings(
+            liquidGlassTint = false, liquidSliderTint = false,
+            liquidPanelOpacity = 0f, liquidSliderOpacity = 0f,
+        )
+        for (role in listOf(LiquidGlassSurfaceRole.PANEL, LiquidGlassSurfaceRole.SLIDER_TRACK, LiquidGlassSurfaceRole.BUTTON)) {
+            fun tint(level: Float): FloatArray {
+                val config = settings.withFeatureConfig(
+                    LiquidGlassFeature.VOLUME_PANEL, settings.withOuterTintLevel(level),
+                ).forFeature(LiquidGlassFeature.VOLUME_PANEL)
+                return NativeLiquidGlass.systemUiGlassTint(
+                    sampledTintArgb = 0x80336699.toInt(), scope = LiquidGlassScope.VOLUME,
+                    role = role, opacityScale = config.glassOpacityScale(),
+                    whiteVeilEnabled = config.shadeGlassWhiteVeil, night = false,
+                )
+            }
+            val tint = tint(1f)
+            assertEquals(0.2f, tint[0], 0.001f)
+            assertEquals(0.4f, tint[1], 0.001f)
+            assertEquals(0.6f, tint[2], 0.001f)
+            assertTrue(tint[3] > tint(0f)[3])
+        }
+    }
+
     @Test fun bannerProgressGoesFromDarkGlassToLightGlass() {
         val light = 0xfff2f0f6.toInt()
         val dark = 0xff1a1b20.toInt()
@@ -346,6 +370,33 @@ class NativeLiquidGlassTest {
         }
     }
 
+    @Test fun radiusSlidersUseRenderedDefaultsWithoutForcingFixedShapes() {
+        val settings = PanelSettings()
+        fun position(feature: LiquidGlassFeature) =
+            LiquidGlassParams.radiusSliderDefault(feature, settings) { _, fallback -> fallback }
+        assertEquals(32f, position(LiquidGlassFeature.NOTIFICATION), 0.001f)
+        assertEquals(32f, position(LiquidGlassFeature.CONTROL_CENTER), 0.001f)
+        assertEquals(28f, position(LiquidGlassFeature.HEADS_UP), 0.001f)
+        assertEquals(28f, position(LiquidGlassFeature.FLUID_CLOUD), 0.001f)
+        assertEquals(28f, position(LiquidGlassFeature.LOCKSCREEN), 0.001f)
+        assertEquals(23.35f, position(LiquidGlassFeature.LAUNCHER), 0.001f)
+        assertEquals(22f, position(LiquidGlassFeature.RECENTS), 0.001f)
+        assertEquals(34f, position(LiquidGlassFeature.VOLUME_PANEL), 0.001f)
+        assertEquals(17f, LiquidGlassParams.radiusSliderDefault(
+            LiquidGlassFeature.VOLUME_PANEL, settings.copy(radiusScale = 0.5f)
+        ) { _, fallback -> fallback }, 0.001f)
+        assertEquals(0, settings.radiusFor(LiquidGlassFeature.LAUNCHER))
+    }
+
+    @Test fun controlCenterExplicitRadiusIncludesSmallButtonsAndVerticalSliders() {
+        for ((width, height) in listOf(118f to 118f, 214f to 214f, 214f to 480f, 480f to 214f, 480f to 480f)) {
+            assertEquals(7f, LiquidGlassParams.controlCenterRadius(width, height, 3.5f, 2))
+            assertEquals(null, LiquidGlassParams.controlCenterRadius(width, height, 3.5f, 0))
+            assertEquals(minOf(168f, width / 2, height / 2),
+                LiquidGlassParams.controlCenterRadius(width, height, 3.5f, 48))
+        }
+    }
+
     @Test fun unifiedRadiusIsAbsoluteAndRespectsNativeShapes() {
         val params = LiquidGlassParams
         for (dp in listOf(1, 18, 28, 48)) {
@@ -670,7 +721,7 @@ class NativeLiquidGlassTest {
             ios27Preset = GlassOpticalPreset.DEFAULT.key,
         )
         assertEquals(false, base.hasFeatureOverride(LiquidGlassFeature.NOTIFICATION))
-        assertEquals(base, base.forFeature(LiquidGlassFeature.NOTIFICATION))
+        assertEquals(base.copy(glassCornerRadiusDp = 32), base.forFeature(LiquidGlassFeature.NOTIFICATION))
 
         val customParams = GlassOpticalParams(blurRadius = 8, customBlur = true, tintAlphaScale = 0.75f, customTint = true).encode()
         val notifEdit = base.forFeature(LiquidGlassFeature.NOTIFICATION).copy(
@@ -714,6 +765,34 @@ class NativeLiquidGlassTest {
         assertEquals(false, reset.hasFeatureOverride(LiquidGlassFeature.NOTIFICATION))
         assertEquals(0.5f, reset.forFeature(LiquidGlassFeature.NOTIFICATION).shadeOverlayOpacity, 0.001f)
         assertTrue(reset.hasFeatureOverride(LiquidGlassFeature.LAUNCHER))
+    }
+
+    @Test fun fluidCloudMixColorRetainsDarkSystemRgbInLightAndDarkModes() {
+        val expected = 0x26 / 255f
+        val fluidCloudMix = 0xB3262626.toInt()
+        for (night in listOf(false, true)) {
+            for (params in listOf(
+                GlassOpticalParams.DEFAULT,
+                GlassOpticalParams(customTint = true, tintAlphaScale = 0.65f),
+            )) {
+                val tint = NativeLiquidGlass.systemUiGlassTint(
+                    sampledTintArgb = fluidCloudMix,
+                    scope = LiquidGlassScope.NOTIFICATION,
+                    role = LiquidGlassSurfaceRole.PANEL,
+                    opacityScale = 1f,
+                    whiteVeilEnabled = true,
+                    night = night,
+                    style = LiquidGlassStyle.IOS27,
+                    opticalParams = params,
+                )
+                assertEquals(expected, tint[0], 0.0001f)
+                assertEquals(expected, tint[1], 0.0001f)
+                assertEquals(expected, tint[2], 0.0001f)
+                if (params.customTint) {
+                    assertEquals(0.65f, tint[3], 0.0001f)
+                }
+            }
+        }
     }
 
     @Test fun platformBackdropShaderUsesRomInputContract() {

@@ -171,6 +171,52 @@ internal object NativeVolumePercentage {
         )
     }
 
+    private val appliedSliderRadii = java.util.WeakHashMap<View, Float>()
+
+    fun controlCenterSliderRadius(slider: View): Float? {
+        val settings = PanelSettings.read(slider.context)
+        val dp = settings.radiusFor(LiquidGlassFeature.CONTROL_CENTER)
+        return if (dp > 0 && ControlCenterGlassRouting.isEnabled(settings, ControlCenterGlassSurface.SLIDER_OR_DEVICE)) {
+            val bounds = Reflect.fieldOrNull(slider, "mClipProgressRect") as? Rect
+            LiquidGlassParams.controlCenterRadius(
+                (bounds?.width()?.takeIf { it > 0 } ?: slider.width).toFloat(),
+                (bounds?.height()?.takeIf { it > 0 } ?: slider.height).toFloat(),
+                slider.resources.displayMetrics.density, dp,
+            )
+        } else null
+    }
+
+    // COUIVerticalSeekBar.draw uses mCurProgressRadius to compute the track length,
+    // thumb position and progress bounds. Only override radii inside onDraw.
+    fun drawControlCenterTrack(slider: View, drawOriginal: () -> Unit) {
+        val radius = controlCenterSliderRadius(slider)
+        if (radius == null && !appliedSliderRadii.containsKey(slider)) {
+            drawOriginal()
+            return
+        }
+        val progress = Reflect.fieldOrNull(slider, "mCurProgressRadius") as? Float
+        val background = Reflect.fieldOrNull(slider, "mCurBackgroundRadius") as? Float
+        // The active fill and track have separate cached drawables. Keep both in sync
+        // without changing the native geometry used for gestures and animations.
+        if (appliedSliderRadii[slider] != radius) {
+            val px = radius ?: progress ?: background
+            if (px != null) runCatching { Reflect.call(slider, "updateBaseMixColorDrawableRadius", px) }
+            if (radius == null) appliedSliderRadii.remove(slider) else appliedSliderRadii[slider] = radius
+        }
+        try {
+            if (radius != null) {
+                if (progress != null) Reflect.set(slider, "mCurProgressRadius", radius)
+                if (background != null) Reflect.set(slider, "mCurBackgroundRadius", radius)
+            }
+            drawOriginal()
+        } finally {
+            if (radius != null) {
+                if (progress != null) Reflect.set(slider, "mCurProgressRadius", progress)
+                if (background != null) Reflect.set(slider, "mCurBackgroundRadius", background)
+            }
+        }
+    }
+
     fun drawControlCenterSlider(slider: View, canvas: Canvas, drawOriginal: () -> Unit) {
         val settings = PanelSettings.read(slider.context)
         if (!settings.enabled) {
