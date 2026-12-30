@@ -14,6 +14,18 @@ internal data class InstantContainerFields(
 )
 
 internal object InstantContainerFieldScanner {
+    // InstantUiState on ColorOS: b = expanded, c = smallCard, d = expandCard.
+    // The ViewRootManager survives swaps between the two views.
+    fun isCompactOrOutgoing(container: Any, child: android.view.View): Boolean {
+        val state = runCatching { Reflect.call(container, "getUiState") }.getOrElse { return false }
+            ?: return true
+        val expanded = Reflect.fieldOrNull(state, "b") as? Boolean ?: return false
+        val small = Reflect.fieldOrNull(state, "c") as? android.view.View
+        val large = Reflect.fieldOrNull(state, "d") as? android.view.View
+        if (small == null && large == null) return false
+        return !expanded || child !== large
+    }
+
     private val cache =
         java.util.concurrent.ConcurrentHashMap<Class<*>, InstantContainerFields>()
 
@@ -336,6 +348,10 @@ class SoundbarModule : XposedModule() {
                         val fields = InstantContainerFieldScanner.resolve(container)
                         val targetView = fields?.targetViewField?.let { runCatching { it.get(container) as? android.view.View }.getOrNull() }
                         val vrm = fields?.vrmField?.let { runCatching { it.get(container) }.getOrNull() }
+                        val old = runCatching { Reflect.call(container, "getOldInstantView") as? android.view.View }.getOrNull()
+                        if (old != null && old !== targetView) {
+                            runCatching { NativeSystemUiGlass.releaseInstantCard(old) }
+                        }
                         if (targetView != null && targetView.isAttachedToWindow && vrm != null) {
                             runCatching { NativeSystemUiGlass.syncFluidCardBlur(targetView, vrm, null) }
                                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "InstantContainer draw sync failed", it) }
@@ -353,8 +369,10 @@ class SoundbarModule : XposedModule() {
                         val targetView = InstantContainerFieldScanner.resolve(container)?.targetViewField
                             ?.let { runCatching { it.get(container) as? android.view.View }.getOrNull() }
                             ?: (Reflect.fieldOrNull(container, "h") as? android.view.View)
-                        targetView?.let {
-                            runCatching { NativeSystemUiGlass.detachFluidCardBlur(it) }
+                        targetView?.let { runCatching { NativeSystemUiGlass.releaseInstantCard(it) } }
+                        runCatching {
+                            (Reflect.call(container, "getOldInstantView") as? android.view.View)
+                                ?.let { NativeSystemUiGlass.releaseInstantCard(it) }
                         }
                     }
                     chain.proceed()

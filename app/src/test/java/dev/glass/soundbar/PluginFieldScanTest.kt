@@ -31,6 +31,24 @@ class PluginFieldScanTest {
         return unsafe.allocateInstance(View::class.java) as View
     }
 
+    private class InstantState(@JvmField var b: Boolean, @JvmField val c: View, @JvmField val d: View)
+    private class InstantHost(val uiState: InstantState?)
+
+    @Test fun instantBlurOnlyFollowsTheExpandedChild() {
+        val small = allocateUnmockedView()
+        val large = allocateUnmockedView()
+        val state = InstantState(true, small, large)
+        val host = InstantHost(state)
+        assertEquals(false, InstantContainerFieldScanner.isCompactOrOutgoing(host, large))
+        assertEquals(true, InstantContainerFieldScanner.isCompactOrOutgoing(host, small))
+        assertEquals(true, InstantContainerFieldScanner.isCompactOrOutgoing(host, allocateUnmockedView()))
+        state.b = false
+        assertEquals(true, InstantContainerFieldScanner.isCompactOrOutgoing(host, large))
+        assertEquals(true, InstantContainerFieldScanner.isCompactOrOutgoing(host, small))
+        assertEquals(true, InstantContainerFieldScanner.isCompactOrOutgoing(InstantHost(null), small))
+        assertEquals(false, InstantContainerFieldScanner.isCompactOrOutgoing(RenamedLayoutContainer(), large))
+    }
+
     @Test fun resolvesKnownInstantContainerFields() {
         val c = KnownLayoutContainer().apply {
             h = allocateUnmockedView()

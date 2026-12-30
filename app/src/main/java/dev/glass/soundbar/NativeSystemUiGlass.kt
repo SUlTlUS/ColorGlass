@@ -289,6 +289,7 @@ internal object NativeSystemUiGlass {
     private val fluidCardBlurs = WeakHashMap<View, Drawable>()
     private val fluidCardSurfaces = WeakHashMap<View, WeakReference<SurfaceControl>>()
     private val fluidCardStockBackgrounds = WeakHashMap<View, Drawable?>()
+    private val instantOutlines = WeakHashMap<View, Pair<android.view.ViewOutlineProvider?, Boolean>>()
     private val fluidCardViewRootManagers = WeakHashMap<View, WeakReference<Any>>()
     private val fluidTopGradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fluidTopGradientRect = RectF()
@@ -1102,6 +1103,7 @@ internal object NativeSystemUiGlass {
             runCatching { Reflect.call(blurDrawable, "setEnableShader", false) }
             blurDrawable.alpha = 255
 
+            if (fluidCardBlurs.containsKey(cardBgView)) detachFluidCardBlur(cardBgView, restoreStockBackground = true)
             if (!fluidCardStockBackgrounds.containsKey(cardBgView) && cardBgView.background !== fluidCardBlurs[cardBgView]) {
                 fluidCardStockBackgrounds[cardBgView] = cardBgView.background
             }
@@ -1126,8 +1128,6 @@ internal object NativeSystemUiGlass {
                 overlay.visibility = View.GONE
                 overlay.background = null
             }
-            detachFluidCardBlur(cardBgView)
-
             // Resume live platform blur at 60Hz BEFORE attaching blurDrawable to the view so
             // BlurDrawableManager does not append PauseBlur when this floating card registers.
             registerFloatingBlurHost(cardBgView, surfaceControl, isHeadsUp = false)
@@ -1158,6 +1158,9 @@ internal object NativeSystemUiGlass {
             fluidCardBlurs[cardBgView] = blurDrawable
             fluidCardSurfaces[cardBgView] = WeakReference(surfaceControl)
             ensureMotionTracker(cardBgView, blurDrawable)
+            if (cardBgView.parent?.javaClass?.name == INSTANT_CONTAINER) {
+                instantOutlines[cardBgView] = cardBgView.outlineProvider to cardBgView.clipToOutline
+            }
             cardBgView.outlineProvider = null
             cardBgView.clipToOutline = false
             cardBgView.background = blurDrawable
@@ -1181,6 +1184,11 @@ internal object NativeSystemUiGlass {
             .getOrDefault(false)
     }
 
+    fun releaseInstantCard(view: View) {
+        if (fluidCardBlurs.containsKey(view)) detachFluidCardBlur(view, restoreStockBackground = true)
+        fluidCardViewRootManagers.remove(view)
+    }
+
     fun detachFluidCardBlur(cardBgView: View, restoreStockBackground: Boolean = false) {
         unregisterFloatingBlurHost(cardBgView)
         fluidCardSurfaces.remove(cardBgView)
@@ -1189,11 +1197,13 @@ internal object NativeSystemUiGlass {
         affordanceBlurCache.remove(old)
         removeMotionTracker(old)
         NativeLiquidGlass.detachDrawable(old)
-        if (restoreStockBackground && cardBgView.background === old) {
-            val stock = fluidCardStockBackgrounds.remove(cardBgView)
-            cardBgView.background = stock
-        } else if (!restoreStockBackground) {
-            fluidCardStockBackgrounds.remove(cardBgView)
+        val stock = fluidCardStockBackgrounds.remove(cardBgView)
+        if (restoreStockBackground && cardBgView.background === old) cardBgView.background = stock
+        instantOutlines.remove(cardBgView)?.let { (provider, clip) ->
+            if (cardBgView.outlineProvider == null) {
+                cardBgView.outlineProvider = provider
+                cardBgView.clipToOutline = clip
+            }
         }
     }
 
@@ -2477,24 +2487,30 @@ internal object NativeSystemUiGlass {
     }
 
     // BackgroundUtils is shared by the expanded card and the compact status bar island.
+    private const val INSTANT_CONTAINER = "com.oplus.systemui.plugins.seedling.card.ui.view.InstantContainer"
+
     private fun inStatusBarCapsule(host: View): Boolean {
         var current: View? = host
         var depth = 0
         while (current != null && depth++ < 8) {
             if (isStatusBarCapsuleClass(current.javaClass.name)) return true
-            current = current.parent as? View
+            val parent = current.parent as? View
+            if (parent != null && parent.javaClass.name == INSTANT_CONTAINER &&
+                InstantContainerFieldScanner.isCompactOrOutgoing(parent, current)) return true
+            current = parent
         }
         return false
     }
 
     private fun skipCapsuleBlur(host: View): Boolean {
         if (!inStatusBarCapsule(host)) return false
-        if (fluidCardBlurs.containsKey(host)) detachFluidCardBlur(host, restoreStockBackground = true)
+        releaseInstantCard(host)
         return true
     }
 
     private fun isFluidCloudCardHost(host: View): Boolean {
-        if (fluidCardBlurs.containsKey(host)) return !inStatusBarCapsule(host)
+        if (inStatusBarCapsule(host)) return false
+        if (fluidCardBlurs.containsKey(host)) return true
         val simple = host.javaClass.simpleName
         if (simple == "NotificationBackgroundView" || simple.contains("Scrim") || simple.contains("CapsuleEarView")) {
             return false
