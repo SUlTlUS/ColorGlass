@@ -25,6 +25,8 @@ internal object NativeVolumeSurface {
 
     fun hasBaseline(): Boolean = baseline != null
 
+    fun originalPreset(config: Any): NativeSurfacePreset? = bindings[config]?.surface?.original
+
     fun isUntintedDrawable(drawable: Drawable): Boolean =
         backgrounds[drawable]?.let { untintedConfigs[it] == true } == true
 

@@ -78,6 +78,7 @@ internal fun featureLiquidGlassDetail(settings: PanelSettings, feature: LiquidGl
 internal fun VolumePanelDetailContent(
     settings: PanelSettings,
     lifecycle: Lifecycle,
+    materialRow: @Composable () -> Unit,
     onChange: (PanelSettings) -> Unit,
     onOpenLiquidGlass: () -> Unit,
     onOpenAdjustment: (PanelAdjustment) -> Unit,
@@ -86,12 +87,22 @@ internal fun VolumePanelDetailContent(
 ) {
     MaterialSection(
         settings = settings,
+        materialRow = materialRow,
         onChange = onChange,
         onOpenLiquidGlass = onOpenLiquidGlass,
         onOpenTone = { onOpenAdjustment(PanelAdjustment.TONE) },
     )
+    if (settings.liquidGlassMaterial) {
+        FeatureRadiusSection(settings, LiquidGlassFeature.VOLUME_PANEL, onChange)
+    }
     Ios27ListSection(title = stringResource(R.string.section_adjustments)) {
-        val adjustments = listOf(PanelAdjustment.RADIUS, PanelAdjustment.LENGTH, PanelAdjustment.POSITION)
+        val adjustments = buildList {
+            if (!settings.liquidGlassMaterial || settings.radiusFor(LiquidGlassFeature.VOLUME_PANEL) == 0) {
+                add(PanelAdjustment.RADIUS)
+            }
+            add(PanelAdjustment.LENGTH)
+            add(PanelAdjustment.POSITION)
+        }
         SettingsListRows(adjustments) { adjustment ->
             Ios27ListRow(
                 title = stringResource(adjustment.titleRes),
@@ -182,7 +193,7 @@ internal fun HomeTabContent(
     onOpenSponsor: () -> Unit,
 ) {
     val allScopesReady = scopeSnapshot.systemUi && scopeSnapshot.systemFramework &&
-        scopeSnapshot.gameSpace && scopeSnapshot.launcher
+        scopeSnapshot.gameSpace && scopeSnapshot.launcher && scopeSnapshot.blurService
     Ios27ListSection(title = stringResource(R.string.section_module)) {
         val colors = LocalIos27PageColors.current
         SettingsListRows(HomeStatusSectionRow.entries) { row ->
@@ -371,6 +382,7 @@ private fun HomeScopeStatusRow(
         ScopeStatusItem(stringResource(R.string.scope_system), scopeSnapshot.systemFramework, required = true),
         ScopeStatusItem(stringResource(R.string.scope_games), scopeSnapshot.gameSpace, required = false),
         ScopeStatusItem(stringResource(R.string.scope_launcher), scopeSnapshot.launcher, required = false),
+        ScopeStatusItem(stringResource(R.string.scope_blur_service), scopeSnapshot.blurService, required = false),
     )
     val readyCount = items.count { it.active }
     val clickModifier = if (allScopesReady) Modifier else Modifier.clickable(onClick = onRequestScope)
@@ -416,6 +428,8 @@ private fun HomeScopeStatusRow(
             ScopeStatusPill(items[2], Modifier.weight(1f))
             ScopeStatusPill(items[3], Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        ScopeStatusPill(items[4], Modifier.fillMaxWidth())
     }
 }
 
@@ -569,6 +583,7 @@ internal fun SettingsTabContent(
 
 @Composable
 private fun MaterialSection(
+    materialRow: @Composable () -> Unit,
     settings: PanelSettings,
     onChange: (PanelSettings) -> Unit,
     onOpenLiquidGlass: () -> Unit,
@@ -581,13 +596,18 @@ private fun MaterialSection(
         else -> null
     }
     val rows = buildList {
-        add(MaterialSectionRow.LIQUID_GLASS)
-        add(MaterialSectionRow.TONE)
-        if (settings.materialStyle() == MaterialStyle.COLOR_OS_17) add(MaterialSectionRow.HIGHLIGHT)
+        add(MaterialSectionRow.STYLE)
+        if (settings.liquidGlassMaterial) {
+            add(MaterialSectionRow.LIQUID_GLASS)
+        } else {
+            add(MaterialSectionRow.TONE)
+            add(MaterialSectionRow.HIGHLIGHT)
+        }
     }
     Ios27ListSection(title = stringResource(R.string.section_material)) {
         SettingsListRows(rows) { row ->
             when (row) {
+                MaterialSectionRow.STYLE -> materialRow()
                 MaterialSectionRow.LIQUID_GLASS -> Ios27ListRow(
                     title = stringResource(R.string.liquid_glass_page_title),
                     detail = featureLiquidGlassDetail(settings, LiquidGlassFeature.VOLUME_PANEL),
@@ -609,9 +629,9 @@ private fun MaterialSection(
 }
 
 private enum class SystemUiGlassSwitchRow {
-    VOLUME_PANEL, NOTIFICATION, HEADS_UP, FLUID_CLOUD, CONTROL_CENTER, LOCKSCREEN, LAUNCHER, RECENTS
+    VOLUME_PANEL, NOTIFICATION, CONTROL_CENTER, HEADS_UP, FLUID_CLOUD, LOCKSCREEN, LAUNCHER, RECENTS
 }
-private enum class SystemUiGlassParamRow { BLUR_FPS, LIQUID_GLASS, RADIUS }
+private enum class SystemUiGlassParamRow { BLUR_FPS, SAMPLING_RESOLUTION, LIQUID_GLASS }
 private enum class ShadeBackdropRow { SHADE_TONE, SHADE_OPACITY, SHADE_BLUR }
 
 @Composable
@@ -635,7 +655,6 @@ internal fun SystemUiLiquidGlassSection(
     onOpenVolumePanel: () -> Unit,
     onOpenFeature: (LiquidGlassFeature) -> Unit,
 ) {
-    var radiusDp by remember(settings.glassCornerRadiusDp) { mutableStateOf(settings.glassCornerRadiusDp) }
     Ios27ListSection(title = stringResource(R.string.section_liquid_glass_switches)) {
         SettingsListRows(SystemUiGlassSwitchRow.entries) { row ->
             when (row) {
@@ -708,26 +727,91 @@ internal fun SystemUiLiquidGlassSection(
                     onAnchorViewRelease = onFpsAnchorViewRelease,
                     onClick = onOpenFpsMenu,
                 )
+                SystemUiGlassParamRow.SAMPLING_RESOLUTION -> SamplingResolutionSlider(settings.glassSamplingPercent) {
+                    onChange(settings.copy(glassSamplingPercent = it))
+                }
                 SystemUiGlassParamRow.LIQUID_GLASS -> Ios27ListRow(
                     title = stringResource(R.string.liquid_glass_page_title),
                     detail = liquidGlassDetail,
                     onClick = onOpenLiquidGlass,
                 )
-                SystemUiGlassParamRow.RADIUS -> SettingsSlider(
-                    title = if (radiusDp == 0) stringResource(R.string.glass_corner_radius_title)
-                        else stringResource(R.string.glass_corner_radius_value, radiusDp),
-                    value = radiusDp.toFloat() / PanelSettings.MAX_GLASS_RADIUS_DP,
-                    defaultValue = 0f,
-                    onValueChange = { radiusDp = (it.coerceIn(0f, 1f) * PanelSettings.MAX_GLASS_RADIUS_DP).roundToInt() },
-                    onValueChangeFinished = { onChange(settings.copy(glassCornerRadiusDp = radiusDp)) },
-                    onReset = {
-                        radiusDp = 0
-                        onChange(settings.copy(glassCornerRadiusDp = 0))
-                    },
-                )
             }
         }
     }
+}
+
+@Composable
+private fun SamplingResolutionSlider(saved: Int, onCommit: (Int) -> Unit) {
+    var percent by remember(saved) { mutableStateOf(BlurSampling.normalize(saved)) }
+    val bounds = LocalContext.current.getSystemService(android.view.WindowManager::class.java)
+        .maximumWindowMetrics.bounds
+    val width = BlurSampling.pixels(bounds.width(), percent)
+    val height = BlurSampling.pixels(bounds.height(), percent)
+    Column {
+        SettingsSlider(
+            title = stringResource(R.string.row_sampling_resolution, percent),
+            value = BlurSampling.progress(percent),
+            defaultValue = BlurSampling.progress(BlurSampling.DEFAULT_PERCENT),
+            onValueChange = { percent = BlurSampling.percentAt(it) },
+            onValueChangeFinished = { if (percent != saved) onCommit(percent) },
+            onReset = {
+                percent = BlurSampling.DEFAULT_PERCENT
+                onCommit(percent)
+            },
+        )
+        Text(
+            text = stringResource(R.string.sampling_resolution_hint, width, height),
+            style = Ios27Tokens.Type.Footnote,
+            color = LocalIos27PageColors.current.secondaryLabel,
+            modifier = Modifier.padding(horizontal = Ios27Tokens.RowPadding.dp).padding(bottom = 12.dp),
+        )
+    }
+}
+
+@Composable
+internal fun FeatureRadiusSection(settings: PanelSettings, feature: LiquidGlassFeature, onChange: (PanelSettings) -> Unit) {
+    val context = LocalContext.current
+    val defaultDp = remember(context, feature, settings.size, settings.radiusScale) {
+        val pkg = if (feature == LiquidGlassFeature.RECENTS) "com.android.launcher" else "com.android.systemui"
+        LiquidGlassParams.radiusSliderDefault(feature, settings) { name, fallback ->
+            runCatching {
+                val res = context.packageManager.getResourcesForApplication(pkg)
+                res.getDimension(res.getIdentifier(name, "dimen", pkg)) / res.displayMetrics.density
+            }.getOrDefault(fallback)
+        }
+    }
+    val automaticDp = when (feature) {
+        LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> LiquidGlassParams.UNIFIED_SYSTEM_UI_RADIUS_DP
+        else -> defaultDp
+    }
+    val currentDp = settings.radiusFor(feature).takeIf { it > 0 }?.toFloat() ?: automaticDp
+    Ios27ListSection {
+        CornerRadiusSlider(currentDp, defaultDp, automaticDp, settings.featureRadii.containsKey(feature.key)) {
+            onChange(settings.withFeatureRadius(feature, it))
+        }
+    }
+}
+
+@Composable
+private fun CornerRadiusSlider(valueDp: Float, defaultDp: Float, automaticDp: Float, overridden: Boolean, onCommit: (Int?) -> Unit) {
+    var radiusDp by remember(valueDp, defaultDp, overridden) { mutableStateOf(valueDp) }
+    val label = remember(radiusDp) { java.text.DecimalFormat("0.##").format(radiusDp) }
+    SettingsSlider(
+        title = stringResource(R.string.glass_corner_radius_value, label),
+        value = radiusDp / PanelSettings.MAX_GLASS_RADIUS_DP,
+        defaultValue = defaultDp / PanelSettings.MAX_GLASS_RADIUS_DP,
+        canReset = overridden || radiusDp != defaultDp,
+        onValueChange = { radiusDp = (it.coerceIn(0f, 1f) * PanelSettings.MAX_GLASS_RADIUS_DP).roundToInt().toFloat() },
+        onValueChangeFinished = {
+            val dp = radiusDp.roundToInt()
+            if (dp == 0) radiusDp = automaticDp
+            onCommit(dp.takeUnless { radiusDp == defaultDp })
+        },
+        onReset = {
+            radiusDp = defaultDp
+            onCommit(null)
+        },
+    )
 }
 
 @Composable

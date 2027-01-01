@@ -22,6 +22,29 @@ class PanelSettingsTest {
         assertEquals(0, RecentsBackdrop.overlayColor(0, 0, restored))
     }
 
+    @Test fun recentsButtonUsesControlCenterBlurRulesIndependentlyOfBackdrop() {
+        val settings = PanelSettings(enabled = true, recentsLiquidGlass = true)
+        for (level in listOf(0f, 0.8f, 1f)) {
+            val edited = settings.copy(shadeOverlayOpacity = level)
+            val scoped = settings.withFeatureConfig(LiquidGlassFeature.RECENTS, edited)
+                .copy(recentsBackdropBlurScale = 0f)
+            val optics = scoped.forFeature(LiquidGlassFeature.RECENTS).effectiveOpticalParams()
+            val control = edited.forFeature(LiquidGlassFeature.CONTROL_CENTER).effectiveOpticalParams()
+            assertEquals(control.blurRadius, LiquidGlassScope.RECENTS.inputBlurRadius(optics))
+            assertEquals(0, LiquidGlassScope.CONTROL_CENTER.inputBlurRadius(control))
+        }
+        val manual = settings.copy(
+            ios27Preset = GlassOpticalPreset.CUSTOM.key,
+            ios27CustomParams = GlassOpticalParams(blurRadius = 43, customBlur = true).encode(),
+        )
+        val scoped = settings.withFeatureConfig(LiquidGlassFeature.RECENTS, manual)
+            .copy(recentsBackdropBlurScale = 1f)
+        assertEquals(2f, RecentsBackdrop.scale(scoped, true), 0f)
+        val optics = scoped.forFeature(LiquidGlassFeature.RECENTS).effectiveOpticalParams()
+        assertEquals(43, LiquidGlassScope.RECENTS.inputBlurRadius(optics))
+        assertEquals(settings.effectiveOpticalParams(), scoped.forFeature(LiquidGlassFeature.CONTROL_CENTER).effectiveOpticalParams())
+    }
+
     @Test fun recentsRadiusAppliesOnlyWithinDepthUpdate() {
         assertEquals(180, RecentsBackdrop.transactionRadius(180))
         RecentsBackdrop.withDepth(0.5f) {
@@ -30,6 +53,41 @@ class PanelSettingsTest {
             assertEquals(90, RecentsBackdrop.transactionRadius(180))
         }
         assertEquals(180, RecentsBackdrop.transactionRadius(180))
+    }
+
+    @Test fun recentsDepthOverlayColorAndMaterialFloatsMatchBlendRules() {
+        val defaultSettings = PanelSettings(enabled = true, recentsLiquidGlass = true)
+        assertEquals(0x4D1C2634, RecentsBackdrop.depthOverlayColor(null, 1f, defaultSettings))
+        assertEquals(0, RecentsBackdrop.depthOverlayColor(null, 0f, defaultSettings))
+        assertEquals(0, RecentsBackdrop.depthOverlayColor(null, 1f, defaultSettings.copy(recentsLiquidGlass = false)))
+        assertEquals(0, RecentsBackdrop.depthOverlayColor(null, 1f, defaultSettings.copy(enabled = false)))
+
+        val halfOpacity = defaultSettings.copy(recentsBackdropOpacity = 0.25f)
+        assertEquals(0x271C2634, RecentsBackdrop.depthOverlayColor(null, 1f, halfOpacity))
+        assertEquals(0, RecentsBackdrop.depthOverlayColor(null, 1f, defaultSettings.copy(recentsBackdropOpacity = 0f)))
+
+        val lighter = defaultSettings.copy(recentsBackdropTone = 0.6f)
+        val darker = defaultSettings.copy(recentsBackdropTone = -0.6f)
+        assertEquals(
+            RecentsBackdrop.overlayColor(0x1C2634, 77, lighter),
+            RecentsBackdrop.depthOverlayColor(null, 1f, lighter),
+        )
+        assertEquals(
+            RecentsBackdrop.overlayColor(0x1C2634, 77, darker),
+            RecentsBackdrop.depthOverlayColor(null, 1f, darker),
+        )
+
+        val floatsFull = RecentsBackdrop.depthMaterialFloats(0x4D1C2634, 1f)
+        assertEquals(0x1C / 255f, floatsFull[0], 0.0001f)
+        assertEquals(0x26 / 255f, floatsFull[1], 0.0001f)
+        assertEquals(0x34 / 255f, floatsFull[2], 0.0001f)
+        assertEquals(0.3020f, floatsFull[3], 0.0001f)
+
+        val floatsHalf = RecentsBackdrop.depthMaterialFloats(0x4D1C2634, 0.5f)
+        assertEquals(0x1C / 255f * 0.5f, floatsHalf[0], 0.0001f)
+        assertEquals(0x26 / 255f * 0.5f, floatsHalf[1], 0.0001f)
+        assertEquals(0x34 / 255f * 0.5f, floatsHalf[2], 0.0001f)
+        assertEquals(0.3020f, floatsHalf[3], 0.0001f)
     }
 
     @Test fun saturationUsesTheSameBaselineAcrossFeaturesAndTintLevels() {
@@ -110,7 +168,14 @@ class PanelSettingsTest {
         val clean = PanelSettings(
             enabled = true,
             liquidGlassMaterial = false,
+            notificationLiquidGlass = false,
+            headsUpLiquidGlass = false,
+            fluidCloudLiquidGlass = false,
+            controlCenterLiquidGlass = false,
+            lockscreenLiquidGlass = false,
             lockscreenClockLiquidGlass = false,
+            launcherLiquidGlass = false,
+            recentsLiquidGlass = false,
             glassBlurFps = 60,
             glassCornerRadiusDp = 0,
         )
@@ -134,9 +199,30 @@ class PanelSettingsTest {
         assertTrue(summary.contains("overrides=recents"))
     }
 
-    @Test fun recentsLiquidGlassDefaultsOffIsIndependentFromLauncherAndSurvivesBackup() {
+    @Test fun newInstallEnablesGlassAndVolumeTintButRespectsSavedChoices() {
         val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
-        assertFalse(defaults.recentsLiquidGlass)
+        assertTrue(defaults.liquidGlassMaterial)
+        assertTrue(defaults.notificationLiquidGlass)
+        assertTrue(defaults.headsUpLiquidGlass)
+        assertTrue(defaults.fluidCloudLiquidGlass)
+        assertTrue(defaults.controlCenterLiquidGlass)
+        assertTrue(defaults.lockscreenLiquidGlass)
+        assertTrue(defaults.lockscreenClockLiquidGlass)
+        assertTrue(defaults.launcherLiquidGlass)
+        assertTrue(defaults.recentsLiquidGlass)
+        assertTrue(defaults.panelTintEnabled())
+        assertTrue(defaults.sliderTintEnabled())
+        val saved = PanelSettings.fromValues(mapOf(
+            "liquid_glass_material" to true,
+            "liquid_glass_tint" to false,
+            "launcher_liquid_glass" to false,
+        ))
+        assertFalse(saved.panelTintEnabled())
+        assertFalse(saved.launcherLiquidGlass)
+    }
+
+    @Test fun recentsLiquidGlassIsIndependentFromLauncherAndSurvivesBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
         val launcherEdit = defaults.forFeature(LiquidGlassFeature.LAUNCHER).copy(shadeOverlayOpacity = 0.2f)
         val recentsEdit = defaults.forFeature(LiquidGlassFeature.RECENTS).copy(shadeOverlayOpacity = 0.85f)
         val combined = defaults
@@ -153,12 +239,11 @@ class PanelSettingsTest {
         assertEquals(0.85f, restored.forFeature(LiquidGlassFeature.RECENTS).shadeOverlayOpacity, 0.001f)
     }
 
-    @Test fun lockscreenClockLiquidGlassDefaultsOffAndSurvivesBackup() {
-        assertFalse(PanelSettings.fromValues(emptyMap<String, Any?>()).lockscreenClockLiquidGlass)
-        val enabled = PanelSettings.fromValues(mapOf("lockscreen_clock_liquid_glass" to true))
-        assertTrue(enabled.lockscreenClockLiquidGlass)
-        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(enabled)).getOrThrow()
-        assertTrue(restored.lockscreenClockLiquidGlass)
+    @Test fun disabledLockscreenClockLiquidGlassSurvivesBackup() {
+        val disabled = PanelSettings.fromValues(mapOf("lockscreen_clock_liquid_glass" to false))
+        assertFalse(disabled.lockscreenClockLiquidGlass)
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(disabled)).getOrThrow()
+        assertFalse(restored.lockscreenClockLiquidGlass)
     }
 
     @Test fun volumePercentageSwitchesAndOpacityDefaultAndSurviveBackup() {
@@ -386,13 +471,51 @@ class PanelSettingsTest {
         assertEquals("ColorGlass 5G", restored.customControlCenterCarrier)
     }
 
-    @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
-        assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
-        val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()
-        assertEquals(21, custom.glassCornerRadiusDp)
+    @Test fun featureRadiiResetToPageDefaultsIndependentlyOfOpticalOverrides() {
+        val global = PanelSettings()
+        for (feature in LiquidGlassFeature.entries) {
+            val expected = when (feature) {
+                LiquidGlassFeature.NOTIFICATION, LiquidGlassFeature.CONTROL_CENTER -> 32
+                LiquidGlassFeature.LAUNCHER -> 18
+                else -> 0
+            }
+            assertEquals(expected, global.radiusFor(feature))
+            val local = global.withFeatureRadius(feature, 12)
+            assertFalse(local.hasFeatureOverride(feature))
+            assertEquals(12, local.forFeature(feature).glassCornerRadiusDp)
+            LiquidGlassFeature.entries.filterNot { it == feature }.forEach {
+                assertEquals(global.radiusFor(it), local.forFeature(it).glassCornerRadiusDp)
+            }
+            val both = local.withFeatureConfig(feature, global)
+            assertEquals(12, both.withoutFeatureConfig(feature).radiusFor(feature))
+            val following = both.withFeatureRadius(feature, null)
+            assertTrue(following.hasFeatureOverride(feature))
+            assertEquals(expected, following.forFeature(feature).glassCornerRadiusDp)
+        }
+    }
+
+    @Test fun featureRadiiPreserveAutomaticAndCustomValuesAcrossBackup() {
+        val settings = PanelSettings.fromValues(mapOf("glass_corner_radius_dp" to 20))
+            .withFeatureRadius(LiquidGlassFeature.LAUNCHER, 0)
+            .withFeatureRadius(LiquidGlassFeature.RECENTS, 60)
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(settings)).getOrThrow()
+        assertEquals(settings, restored)
+        assertEquals(0, restored.radiusFor(LiquidGlassFeature.LAUNCHER))
+        assertEquals(48, restored.radiusFor(LiquidGlassFeature.RECENTS))
+        assertEquals(32, restored.radiusFor(LiquidGlassFeature.NOTIFICATION))
+        assertEquals(20, restored.radiusFor(LiquidGlassFeature.HEADS_UP))
+    }
+
+    @Test fun legacyRadiusMigratesWithoutReplacingPageOverrides() {
+        val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21,"feature_radii":"notification=17,launcher=0"}""").getOrThrow()
+        assertEquals(17, custom.radiusFor(LiquidGlassFeature.NOTIFICATION))
+        assertEquals(32, custom.radiusFor(LiquidGlassFeature.CONTROL_CENTER))
+        assertEquals(0, custom.radiusFor(LiquidGlassFeature.LAUNCHER))
+        assertEquals(21, custom.radiusFor(LiquidGlassFeature.FLUID_CLOUD))
+        assertFalse(PanelSettingsJson.encode(custom).contains("glass_corner_radius_dp"))
         assertEquals(custom, PanelSettingsJson.decode(PanelSettingsJson.encode(custom)).getOrThrow())
-        assertEquals(0, PanelSettings.fromValues(mapOf("glass_corner_radius_dp" to -4)).glassCornerRadiusDp)
-        assertEquals(48, PanelSettings.fromValues(mapOf("glass_corner_radius_dp" to 200)).glassCornerRadiusDp)
+        assertEquals(0, PanelSettings.fromValues(mapOf("glass_corner_radius_dp" to -4)).radiusFor(LiquidGlassFeature.RECENTS))
+        assertEquals(48, PanelSettings.fromValues(mapOf("glass_corner_radius_dp" to 200)).radiusFor(LiquidGlassFeature.RECENTS))
     }
 
     @Test fun glassTintDoesNotDoubleTheShadeBackdropOpacity() {
@@ -481,9 +604,9 @@ class PanelSettingsTest {
         assertEquals(LiquidGlassStyle.IOS27, LiquidGlassStyle.fromKey("ios26"))
 
         val base = PanelSettings()
-        assertEquals(MaterialStyle.COLOR_OS_17, base.materialStyle())
+        assertEquals(MaterialStyle.IOS_27, base.materialStyle())
 
-        val ios27 = base.withMaterialStyle(MaterialStyle.IOS_27)
+        val ios27 = base.withMaterialStyle(MaterialStyle.COLOR_OS_17).withMaterialStyle(MaterialStyle.IOS_27)
         assertTrue(ios27.liquidGlassMaterial)
         assertEquals(LiquidGlassStyle.IOS27, ios27.glassStyle)
         assertEquals(MaterialStyle.IOS_27, ios27.materialStyle())

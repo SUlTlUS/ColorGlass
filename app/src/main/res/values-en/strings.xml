@@ -20,7 +20,7 @@
     <string name="section_liquid_glass_switches">Switches</string>
     <string name="section_liquid_glass_params">Parameter Adjustments</string>
     <string name="shade_backdrop_page_title">Notifications &amp; Control Center</string>
-    <string name="notification_liquid_glass_title">System Notifications</string>
+    <string name="notification_liquid_glass_title">Notification Center</string>
     <string name="heads_up_liquid_glass_title">Heads-Up Notifications</string>
     <string name="test_heads_up_action">Send Test Heads-Up Notification</string>
     <string name="test_heads_up_notif_channel">Heads-Up Test</string>
@@ -28,7 +28,14 @@
     <string name="test_heads_up_notif_body">Previewing heads-up Liquid Glass effect. Tap to dismiss.</string>
     <string name="test_heads_up_permission_denied">Please grant notification permission first</string>
     <string name="fluid_cloud_liquid_glass_title">Fluid Cloud Expanded</string>
-    <string name="fluid_cloud_top_gradient_title">Fluid Cloud Top Dark Gradient</string>
+    <string name="card_effect_title">Top effect %1$d</string>
+    <string name="card_effect_none">None</string>
+    <string name="card_effect_black">Black gradient</string>
+    <string name="card_effect_glow">Flowing gradient</string>
+    <string name="card_effect_dots">Dots</string>
+    <string name="card_effect_dots_ripple">Interactive dots</string>
+    <string name="cloud_player">Player</string>
+    <string name="cloud_other">Other cards</string>
     <string name="control_center_liquid_glass_title">Control Center</string>
     <string name="switch_control_center_round_small_tiles">Circular Small QS Tiles</string>
     <string name="switch_control_center_top_buttons_glass">Top Header Buttons Glass</string>
@@ -67,7 +74,7 @@
     <string name="lockscreen_clock_liquid_glass_title">Lock Screen Clock</string>
     <string name="shade_glass_white_veil_title">Translucent White Veil</string>
     <string name="glass_corner_radius_title">Corner Radius</string>
-    <string name="glass_corner_radius_value">Corner Radius · %1$d dp</string>
+    <string name="glass_corner_radius_value">Corner Radius · %1$s dp</string>
     <string name="shade_overlay_tone_title">Backdrop Overlay Tone</string>
     <string name="shade_overlay_opacity_title">Backdrop Overlay Opacity</string>
     <string name="shade_blur_scale_title">Backdrop Blur Strength</string>
@@ -87,6 +94,9 @@
     <!-- Material & Adjustments -->
     <string name="row_material">Material</string>
     <string name="row_glass_blur_fps">Sampling Rate</string>
+    <string name="row_sampling_resolution">Sampling resolution %1$d%%</string>
+    <string name="sampling_resolution_hint">%1$d × %2$d · Restart scope to apply</string>
+    <string name="scope_blur_service">Blur service</string>
     <string name="blur_fps_static">Static</string>
     <string name="blur_fps_30">30 Hz</string>
     <string name="blur_fps_60">60 Hz</string>
@@ -188,7 +198,7 @@
     <string name="dialog_cancel">Cancel</string>
     <string name="dialog_confirm">OK</string>
     <string name="dialog_restart_title">Restart Scope</string>
-    <string name="dialog_restart_message">SystemUI and Game Assistant will be restarted via Root to apply changes. Continue?</string>
+    <string name="dialog_restart_message">Restart SystemUI and any selected Launcher, Games and Blur Service processes using root? The screen may briefly flicker.</string>
     <string name="dialog_restart_confirm">Restart</string>
     <string name="toast_restart_sent">Scope restart requested</string>
     <string name="toast_restart_failed">Restart failed. Check Root permission</string>
@@ -220,7 +230,7 @@
     <string name="liquid_glass_mode_tinted">More Tinted</string>
     <string name="liquid_glass_follow_global">Follow Global</string>
     <string name="liquid_glass_reset_to_global">Reset to Global</string>
-    <string name="launcher_liquid_glass_title">Launcher Liquid Glass</string>
+    <string name="launcher_liquid_glass_title">Home Screen</string>
     <string name="recents_liquid_glass_title">Recents</string>
     <string name="recents_backdrop_title">Recents backdrop</string>
     <string name="scope_launcher">Launcher</string>

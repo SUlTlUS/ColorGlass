@@ -14,9 +14,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,10 +60,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -145,6 +157,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
     }
 
     var settings by remember { mutableStateOf(PanelSettings.local(context)) }
+    val banner = feature == LiquidGlassFeature.HEADS_UP
     var ccPctColorVisible by rememberSaveable { mutableStateOf(false) }
     var ccPctColorRequest by rememberSaveable { mutableIntStateOf(0) }
     var clockFormatDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -229,6 +242,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                             }
                             LiquidGlassFeature.NOTIFICATION -> {
                                 Ios27ListSection {
@@ -244,6 +258,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                                 ShadeBackdropControlsSection(
                                     settings = settings,
                                     title = stringResource(R.string.shared_shade_backdrop),
@@ -293,6 +308,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                                 ShadeBackdropControlsSection(
                                     settings = settings,
                                     title = stringResource(R.string.shared_shade_backdrop),
@@ -447,15 +463,18 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                     }
                                 }
                             }
-                            LiquidGlassFeature.HEADS_UP -> {
+                            LiquidGlassFeature.HEADS_UP, LiquidGlassFeature.FLUID_CLOUD -> {
                                 Ios27ListSection {
                                     SettingSwitchRow(
-                                        title = stringResource(R.string.heads_up_liquid_glass_title),
-                                        checked = settings.headsUpLiquidGlass,
-                                    ) { saveSettings(settings.copy(headsUpLiquidGlass = it)) }
+                                        title = title,
+                                        checked = if (banner) settings.headsUpLiquidGlass else settings.fluidCloudLiquidGlass,
+                                    ) { enabled ->
+                                        saveSettings(if (banner) settings.copy(headsUpLiquidGlass = enabled)
+                                            else settings.copy(fluidCloudLiquidGlass = enabled))
+                                    }
                                 }
                                 Ios27ListSection(title = stringResource(R.string.section_liquid_glass_params)) {
-                                    SettingsListRows(listOf(0, 1)) { idx ->
+                                    SettingsListRows(if (banner) listOf(0, 1) else listOf(0)) { idx ->
                                         when (idx) {
                                             0 -> Ios27ListRow(
                                                 title = stringResource(R.string.liquid_glass_page_title),
@@ -469,27 +488,16 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         }
                                     }
                                 }
-                            }
-                            LiquidGlassFeature.FLUID_CLOUD -> {
-                                Ios27ListSection {
-                                    SettingSwitchRow(
-                                        title = stringResource(R.string.fluid_cloud_liquid_glass_title),
-                                        checked = settings.fluidCloudLiquidGlass,
-                                    ) { saveSettings(settings.copy(fluidCloudLiquidGlass = it)) }
-                                }
-                                Ios27ListSection(title = stringResource(R.string.section_liquid_glass_params)) {
-                                    SettingsListRows(listOf(0, 1)) { idx ->
-                                        when (idx) {
-                                            0 -> Ios27ListRow(
-                                                title = stringResource(R.string.liquid_glass_page_title),
-                                                detail = featureLiquidGlassDetail(settings, feature),
-                                                onClick = openFeatureGlass,
-                                            )
-                                            else -> SettingSwitchRow(
-                                                title = stringResource(R.string.fluid_cloud_top_gradient_title),
-                                                checked = settings.fluidCloudTopGradient,
-                                            ) { saveSettings(settings.copy(fluidCloudTopGradient = it)) }
-                                        }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
+                                if (!banner) {
+                                    var editPlayer by rememberSaveable { mutableStateOf(true) }
+                                    CloudEffectSection(
+                                        player = editPlayer,
+                                        onTargetChange = { editPlayer = it },
+                                        effects = if (editPlayer) settings.fluidCloudEffect else settings.otherFluidCloudEffect,
+                                    ) {
+                                        saveSettings(if (editPlayer) settings.copy(fluidCloudEffect = it)
+                                            else settings.copy(otherFluidCloudEffect = it))
                                     }
                                 }
                             }
@@ -507,6 +515,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                             }
                             LiquidGlassFeature.LAUNCHER -> {
                                 Ios27ListSection {
@@ -522,6 +531,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                             }
                             LiquidGlassFeature.RECENTS -> {
                                 Ios27ListSection {
@@ -537,6 +547,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         onClick = openFeatureGlass,
                                     )
                                 }
+                                FeatureRadiusSection(settings, feature, ::saveSettings)
                                 ShadeBackdropControlsSection(
                                     title = stringResource(R.string.recents_backdrop_title),
                                     settings = settings.copy(
@@ -873,6 +884,146 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.bottomDotsPreview() = drawWithCache {
+    val dots = Path()
+    val pitch = size.width / 33f
+    for (row in 0..6) {
+        val y = size.height - (row + 1) * pitch * 0.5f
+        for (column in 0..32) {
+            val x = (column + 0.5f * (row % 2)) * pitch
+            val u = column / 33f
+            val center = 1.7f + 1.2f * kotlin.math.sin(8f * u)
+            val falloff = (1f - kotlin.math.abs(row - center) / 4f).coerceAtLeast(0f)
+            val r = pitch * 0.26f * falloff * kotlin.math.sin(u * 3.141593f)
+            if (r <= 0f || x < pitch * 2 || x > size.width - pitch * 2) continue
+            dots.moveTo(x, y - r)
+            dots.lineTo(x + r, y)
+            dots.lineTo(x, y + r)
+            dots.lineTo(x - r, y)
+            dots.close()
+        }
+    }
+    onDrawWithContent {
+        drawContent()
+        drawPath(dots, Color(0xAFBD72CB))
+    }
+}
+
+@Composable
+private fun CloudEffectSection(
+    player: Boolean,
+    onTargetChange: (Boolean) -> Unit,
+    effects: CardEffects,
+    onChange: (CardEffects) -> Unit,
+) {
+    val colors = LocalIos27PageColors.current
+    val targets = listOf(stringResource(R.string.cloud_player), stringResource(R.string.cloud_other))
+    val selected = if (player) 0 else 1
+    Ios27ListSection {
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            targets.forEachIndexed { index, label ->
+                val active = index == selected
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50))
+                        .background(if (active) colors.accent else colors.label.copy(alpha = 0.06f))
+                        .selectable(active, role = Role.Tab) { onTargetChange(index == 0) }
+                        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.White else colors.label,
+                        style = Ios27Tokens.Type.Subheadline,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        CardEffectPicker(1, CardEffects.gradients, effects.gradient) {
+            onChange(effects.copy(gradient = it))
+        }
+        CardEffectPicker(2, CardEffects.dotOptions, effects.dots) {
+            onChange(effects.copy(dots = it))
+        }
+    }
+}
+
+@Composable
+private fun CardEffectPicker(group: Int, options: List<CardEffect>, selected: CardEffect, onSelect: (CardEffect) -> Unit) {
+    val colors = LocalIos27PageColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Column {
+        Text(
+            text = stringResource(R.string.card_effect_title, group),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+            color = colors.secondaryLabel,
+            style = Ios27Tokens.Type.Subheadline,
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().selectableGroup().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            options.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { option ->
+                        val active = option == selected
+                        val preview = when (option) {
+                            CardEffect.NONE -> R.drawable.card_effect_none
+                            CardEffect.BLACK -> R.drawable.card_effect_black
+                            CardEffect.GLOW -> R.drawable.card_effect_glow
+                            CardEffect.DOTS -> R.drawable.card_effect_none
+                            CardEffect.DOTS_RIPPLE -> R.drawable.card_effect_dots_ripple
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f)
+                                .clip(shape)
+                                .background(if (active) colors.accent.copy(alpha = 0.08f) else colors.label.copy(alpha = 0.04f))
+                                .border(
+                                    if (active) 2.dp else 1.dp,
+                                    if (active) colors.accent else colors.label.copy(alpha = 0.08f),
+                                    shape,
+                                )
+                                .selectable(active, role = Role.RadioButton) { if (!active) onSelect(option) }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(preview),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(720f / 176f)
+                                    .then(if (option == CardEffect.DOTS) Modifier.bottomDotsPreview() else Modifier),
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Canvas(Modifier.size(16.dp)) {
+                                    val stroke = 1.5.dp.toPx()
+                                    drawCircle(
+                                        if (active) colors.accent else colors.secondaryLabel,
+                                        radius = (size.minDimension - stroke) / 2f,
+                                        style = Stroke(stroke),
+                                    )
+                                    if (active) drawCircle(colors.accent, radius = 4.dp.toPx())
+                                }
+                                Text(
+                                    text = stringResource(option.label),
+                                    color = if (active) colors.accent else colors.label,
+                                    style = Ios27Tokens.Type.Subheadline,
+                                )
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

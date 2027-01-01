@@ -2,7 +2,7 @@ package dev.glass.soundbar
 
 /** Apply a shared collapsed-slider baseline, restoring this surface's own native state on exit. */
 internal class NativePanelSurface(private val config: Any) {
-    private val original = NativeSurfacePreset.capture(config)
+    val original = NativeSurfacePreset.capture(config)
     private var preset = original
 
     fun setPreset(

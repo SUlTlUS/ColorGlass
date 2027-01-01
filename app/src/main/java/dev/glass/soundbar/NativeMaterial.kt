@@ -149,19 +149,18 @@ internal object NativeMaterial {
         val panelDrawable = foregrounds[root]?.originalBackground ?: root.background
         if (liquidGlass && panelDrawable != null) {
             val panelSettings = PanelSettings.read(root.context).forFeature(LiquidGlassFeature.VOLUME_PANEL)
-            val effectiveOpacityScale = if (tintEnabled) opacityScale else panelSettings.glassOpacityScale()
             NativeLiquidGlass.attach(
                 host = root,
                 drawable = panelDrawable,
                 role = LiquidGlassSurfaceRole.PANEL,
                 style = glassStyle,
-                tone = if (tintEnabled) tone else 0f,
+                tone = 0f,
                 highlightEnabled = true,
-                tintEnabled = tintEnabled,
+                tintEnabled = panelSettings.shadeGlassWhiteVeil,
                 fixedRadius = radius,
                 manageConfig = false,
                 dispersion = dispersion,
-                opacityScale = effectiveOpacityScale,
+                opacityScale = panelSettings.glassOpacityScale(),
                 opticalParams = panelSettings.effectiveOpticalParams(glassStyle),
             )
         } else {

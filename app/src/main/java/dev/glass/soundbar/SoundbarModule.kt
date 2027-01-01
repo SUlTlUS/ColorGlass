@@ -14,6 +14,18 @@ internal data class InstantContainerFields(
 )
 
 internal object InstantContainerFieldScanner {
+    // InstantUiState on ColorOS: b = expanded, c = smallCard, d = expandCard.
+    // The ViewRootManager survives swaps between the two views.
+    fun isCompactOrOutgoing(container: Any, child: android.view.View): Boolean {
+        val state = runCatching { Reflect.call(container, "getUiState") }.getOrElse { return false }
+            ?: return true
+        val expanded = Reflect.fieldOrNull(state, "b") as? Boolean ?: return false
+        val small = Reflect.fieldOrNull(state, "c") as? android.view.View
+        val large = Reflect.fieldOrNull(state, "d") as? android.view.View
+        if (small == null && large == null) return false
+        return !expanded || child !== large
+    }
+
     private val cache =
         java.util.concurrent.ConcurrentHashMap<Class<*>, InstantContainerFields>()
 
@@ -123,7 +135,9 @@ class SoundbarModule : XposedModule() {
                 it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
             }.forEach { method ->
                 hook(method).intercept { chain ->
-                    if (NativeSystemUiGlass.shouldHideFluidCloudStroke(null)) null else chain.proceed()
+                    val drawable = chain.thisObject as? android.graphics.drawable.Drawable
+                    if (NativeSystemUiGlass.shouldHideFluidCloudStroke(null) &&
+                        !FloatingCardGlow.allowSpreadLight(drawable)) null else chain.proceed()
                 }
             }
             ModuleDebugLog.i("GlassSoundbar", "SystemUIPlugin $label draw hide hook installed: ${drawableClass.name}")
@@ -143,7 +157,9 @@ class SoundbarModule : XposedModule() {
                 hook(method).intercept { chain ->
                     val view = chain.thisObject as? android.view.View
                     if (NativeSystemUiGlass.shouldHideFluidCloudStroke(view?.context)) {
-                        chain.proceed(arrayOf(emptyList<Any>()))
+                        FloatingCardGlow.whileSuppressingEmptyLightParams {
+                            chain.proceed(arrayOf(emptyList<Any>()))
+                        }
                     } else {
                         chain.proceed()
                     }
@@ -159,6 +175,40 @@ class SoundbarModule : XposedModule() {
             )
             mediaBgClass.declaredFields.forEach { field ->
                 hookDrawableClassDraw(field.type, "PluginMultiLightDrawable")
+                if (android.graphics.drawable.Drawable::class.java.isAssignableFrom(field.type)) {
+                    field.type.declaredMethods.filter {
+                        it.parameterCount == 1 && it.parameterTypes[0] == List::class.java
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val drawable = chain.thisObject as? android.graphics.drawable.Drawable
+                            val list = chain.getArg(0) as? List<*>
+                            runCatching { FloatingCardGlow.onPluginMediaLightParams(drawable, list) }
+                            chain.proceed()
+                        }
+                    }
+                    field.type.declaredMethods.filter { m ->
+                        m.parameterCount == 1 && run {
+                            val pType = m.parameterTypes[0]
+                            !pType.isPrimitive &&
+                                pType != List::class.java &&
+                                pType.name.startsWith("com.oplus.systemui.plugins.") &&
+                                runCatching { pType.getDeclaredField("c").type == Int::class.javaPrimitiveType }.getOrDefault(false)
+                        }
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val drawable = chain.thisObject as? android.graphics.drawable.Drawable
+                            val model = chain.getArg(0)
+                            runCatching { FloatingCardGlow.onPluginMediaLightModel(drawable, model) }
+                            if (model != null && NativeSystemUiGlass.shouldHideFluidCloudStroke(null)) {
+                                when (FloatingCardGlow.lightType(model)) {
+                                    1, 2 -> return@intercept chain.proceed(arrayOfNulls<Any>(1))
+                                    3 -> FloatingCardGlow.recordSpreadLight(drawable)
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    }
+                }
             }
         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "SystemUIPlugin MediaBackGroundView hook unavailable", it) }
         runCatching {
@@ -301,6 +351,10 @@ class SoundbarModule : XposedModule() {
                         val fields = InstantContainerFieldScanner.resolve(container)
                         val targetView = fields?.targetViewField?.let { runCatching { it.get(container) as? android.view.View }.getOrNull() }
                         val vrm = fields?.vrmField?.let { runCatching { it.get(container) }.getOrNull() }
+                        val old = runCatching { Reflect.call(container, "getOldInstantView") as? android.view.View }.getOrNull()
+                        if (old != null && old !== targetView) {
+                            runCatching { NativeSystemUiGlass.releaseInstantCard(old) }
+                        }
                         if (targetView != null && targetView.isAttachedToWindow && vrm != null) {
                             runCatching { NativeSystemUiGlass.syncFluidCardBlur(targetView, vrm, null) }
                                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "InstantContainer draw sync failed", it) }
@@ -318,8 +372,10 @@ class SoundbarModule : XposedModule() {
                         val targetView = InstantContainerFieldScanner.resolve(container)?.targetViewField
                             ?.let { runCatching { it.get(container) as? android.view.View }.getOrNull() }
                             ?: (Reflect.fieldOrNull(container, "h") as? android.view.View)
-                        targetView?.let {
-                            runCatching { NativeSystemUiGlass.detachFluidCardBlur(it) }
+                        targetView?.let { runCatching { NativeSystemUiGlass.releaseInstantCard(it) } }
+                        runCatching {
+                            (Reflect.call(container, "getOldInstantView") as? android.view.View)
+                                ?.let { NativeSystemUiGlass.releaseInstantCard(it) }
                         }
                     }
                     chain.proceed()
@@ -425,6 +481,17 @@ class SoundbarModule : XposedModule() {
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
+        if (param.packageName == BlurSampling.PACKAGE) {
+            runCatching {
+                val prefs = getRemotePreferences("panel")
+                if (!isSafeModeEnabled(prefs) && prefs.getBoolean("enabled", true)) {
+                    val percent = BlurSampling.normalize(prefs.getInt(BlurSampling.KEY, BlurSampling.DEFAULT_PERCENT))
+                    BlurSampling.install(this, param.classLoader, percent)
+                    hookLog(Log.INFO, "GlassSoundbar", "BlurService sampling $percent%")
+                }
+            }.onFailure { hookLog(Log.WARN, "GlassSoundbar", "Keeping stock blur sampling", it) }
+            return
+        }
         if (param.packageName == GameMultiAppVolume.packageName) {
             val remotePrefs = runCatching { getRemotePreferences("panel").also(PanelSettings::connectRemote) }
                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "Game settings IPC unavailable; using provider fallback", it) }
@@ -521,6 +588,7 @@ class SoundbarModule : XposedModule() {
                     android.view.SurfaceControl::class.java, Int::class.javaPrimitiveType, blurParam,
                 )
                 hook(setter).intercept { chain ->
+                    RecentsBackdrop.applyDepthMaterial(chain.getArg(3))
                     val stock = chain.getArg(2) as Int
                     val radius = RecentsBackdrop.transactionRadius(stock)
                     if (radius == stock) chain.proceed()
@@ -536,18 +604,21 @@ class SoundbarModule : XposedModule() {
                 hook(depth.getDeclaredMethod("setBlur", Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType))
                     .intercept { chain ->
                         val controller = chain.thisObject!!
-                        val factor = runCatching { RecentsBackdrop.depthFactor(controller) }.getOrDefault(1f)
+                        val progress = chain.getArg(0) as Float
                         val staticBlur = runCatching {
                             Reflect.fieldOrNull(controller, "mStaticBlurView") is android.view.View &&
                                 Reflect.fieldOrNull(controller, "mCurrentBlur") == -1
                         }.getOrDefault(false)
+                        val depthState = runCatching {
+                            RecentsBackdrop.recordDepthOverlay(controller, progress, staticBlur)
+                        }.getOrDefault(RecentsBackdrop.DepthState(1f, progress, 0, false))
+                        val factor = depthState.factor
                         if (factor != 1f && (staticBlur || !dynamicRadiusHook)) {
-                            val progress = chain.getArg(0) as Float
                             val result = chain.proceed(arrayOf((progress * factor).coerceIn(0f, 1f), chain.getArg(1)))
                             runCatching { Reflect.set(controller, "mBlur", progress) }
                             result
                         } else {
-                            RecentsBackdrop.withDepth(factor) { chain.proceed() }
+                            RecentsBackdrop.withDepthState(depthState) { chain.proceed() }
                         }
                     }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Overview depth hook unavailable", it) }
@@ -1014,6 +1085,39 @@ class SoundbarModule : XposedModule() {
                 NativeClockLiquidGlass.initClassLoader(param.classLoader)
                 NativeSystemUiGlass.initClassLoader(param.classLoader)
                 NativeSystemUiGlass.onPluginClassLoaderDiscovered = ::installSystemUiPluginHooks
+                runCatching {
+                    // The device plugin builds its clipping outline separately from the QS glass.
+                    val utils = Class.forName("com.oplus.deviceplugin.sdk.utils.PluginUtils", false, param.classLoader)
+                    val corner = utils.getDeclaredMethod("getSeparateSmoothCorner",
+                        android.content.res.Resources::class.java, Int::class.javaPrimitiveType)
+                    val constructor = corner.returnType.getConstructor(Float::class.javaPrimitiveType, Float::class.javaPrimitiveType)
+                    hook(corner).intercept { chain ->
+                        val original = chain.proceed()
+                        val shape = chain.getArg(1) as? Int
+                        if (shape != 0) return@intercept original
+                        runCatching {
+                            val dp = NativeSystemUiGlass.deviceCardRadiusDp(shape) ?: return@runCatching original
+                            val resources = chain.getArg(0) as android.content.res.Resources
+                            constructor.newInstance(dp * resources.displayMetrics.density, 0f)
+                        }.getOrDefault(original)
+                    }
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Device card corner hook unavailable", it) }
+                runCatching {
+                    val dispatchTouch = android.view.ViewGroup::class.java.getDeclaredMethod(
+                        "dispatchTouchEvent",
+                        android.view.MotionEvent::class.java,
+                    )
+                    hook(dispatchTouch).intercept { chain ->
+                        if (FloatingCardGlow.hasRippleHosts) {
+                            val ev = chain.getArg(0) as? android.view.MotionEvent
+                            val vg = chain.thisObject as? android.view.ViewGroup
+                            if (ev != null && vg != null && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                                runCatching { FloatingCardGlow.onWindowTouchDown(vg, ev) }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "FloatingCardGlow touch observer unavailable", it) }
                 installAccessoryHostsHook(view)
                 val platform = Class.forName("com.oplusos.systemui.common.blurability.platformblur.PlatformBlurDrawable", false, param.classLoader)
                 hook(platform.getDeclaredMethod("draw", android.graphics.Canvas::class.java)).intercept { chain ->
@@ -1677,6 +1781,61 @@ class SoundbarModule : XposedModule() {
                     ModuleDebugLog.i("GlassSoundbar", "NotificationPlatFormBlurParamsManager stroke hide hook installed")
                 }.onFailure { ModuleDebugLog.w("GlassSoundbar", "NotificationPlatFormBlurParamsManager hook unavailable", it) }
                 runCatching {
+                    val dialog = Class.forName("com.oplus.systemui.qs.media.OplusQsMediaDetailPanelDialog", false, param.classLoader)
+                    dialog.declaredMethods.filter {
+                        it.name == "getContainerCornerRadius" && it.parameterCount == 0
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val native = chain.proceed()
+                            runCatching {
+                                NativeSystemUiGlass.mediaDetailRadius(chain.thisObject as android.view.View, native as Float)
+                            }.getOrNull() ?: native
+                        }
+                    }
+                    dialog.declaredMethods.filter { it.name == "applyCarouselContainerOutline" && it.parameterCount == 1 }
+                        .forEach { method ->
+                            hook(method).intercept { chain ->
+                                val result = chain.proceed()
+                                runCatching {
+                                    val radius = Reflect.call(chain.thisObject!!, "getContainerCornerRadius") as Float
+                                    NativeSystemUiGlass.applyMediaDetailOutline(chain.getArg(0) as android.view.View, radius)
+                                }
+                                result
+                            }
+                        }
+                    val holder = Class.forName(
+                        "com.oplus.systemui.qs.media.OplusMediaViewPagerAdapter\$OplusMediaViewHolder", false, param.classLoader,
+                    )
+                    // Keep the native handoff between the moving cover and the dialog frame.
+                    for ((type, name) in listOf(dialog to "prepareContainerMasterClip", holder to "applyPhotoCoverLaunchOutline")) {
+                        type.declaredMethods.filter { it.name == name && it.parameterCount == 0 }.forEach { method ->
+                            hook(method).intercept { chain ->
+                                val result = chain.proceed()
+                                runCatching { NativeSystemUiGlass.applyMediaLaunchOutline(chain.thisObject!!, type == dialog) }
+                                result
+                            }
+                        }
+                    }
+                    holder.declaredMethods.filter {
+                        it.parameterCount == 0 && it.name in setOf("ensureItemViewOutlineProvider", "applyPhotoCoverLayoutClip")
+                    }.forEach { method ->
+                        hook(method).intercept { chain ->
+                            val result = chain.proceed()
+                            runCatching {
+                                val item = Reflect.field(chain.thisObject!!, "mContainerView") as android.view.View
+                                if (method.name == "ensureItemViewOutlineProvider") {
+                                    val radius = Reflect.field(chain.thisObject!!, "itemViewOutlineRadius") as Float
+                                    NativeSystemUiGlass.applyMediaDetailOutline(item, radius)
+                                } else if (NativeSystemUiGlass.mediaDetailOutlineRadius(item) != null) {
+                                    (Reflect.fieldOrNull(chain.thisObject!!, "mMediaCoverLayout") as? android.view.View)
+                                        ?.clipToOutline = false
+                                }
+                            }
+                            result
+                        }
+                    }
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Media detail outline hook unavailable", it) }
+                runCatching {
                     val mediaBgClass = Class.forName(
                         "com.oplus.systemui.qs.media.multilight.OplusQsMediaBackgroundDrawable",
                         false,
@@ -1703,16 +1862,16 @@ class SoundbarModule : XposedModule() {
                         false,
                         param.classLoader,
                     )
+                    // The native spread animation shares draw() with the static edge and shadow.
+                    // Use the same null setters as clearLight(false) so the circle keeps its origin and clock.
                     multiLightClass.declaredMethods.filter {
-                        it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
+                        it.parameterCount == 1 && !it.parameterTypes[0].isPrimitive &&
+                            (it.name == "setInnerShadowLightParam" || it.name == "setOutlineLightParam")
                     }.forEach { method ->
                         hook(method).intercept { chain ->
-                            val ctx = runCatching { Reflect.field(chain.thisObject!!, "context") as? Context }.getOrNull()
-                                ?: runCatching {
-                                    val activityThread = Class.forName("android.app.ActivityThread")
-                                    activityThread.getDeclaredMethod("currentApplication").invoke(null) as? Context
-                                }.getOrNull()
-                            if (NativeSystemUiGlass.shouldHideControlCenterStroke(ctx)) null else chain.proceed()
+                            if (chain.getArg(0) != null && NativeSystemUiGlass.shouldHideControlCenterStroke(null)) {
+                                chain.proceed(arrayOfNulls<Any>(1))
+                            } else chain.proceed()
                         }
                     }
                     ModuleDebugLog.i("GlassSoundbar", "Media album-art highlight & MultiLightDrawable hooks installed")
@@ -1795,11 +1954,12 @@ class SoundbarModule : XposedModule() {
                     false,
                     param.classLoader,
                 )
-                val drawMethod = qsSlider.declaredMethods.firstOrNull {
-                    it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
-                } ?: qsSlider.declaredMethods.firstOrNull {
+                val trackDraw = qsSlider.declaredMethods.firstOrNull {
                     it.name == "onDraw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
                 }
+                val drawMethod = qsSlider.declaredMethods.firstOrNull {
+                    it.name == "draw" && it.parameterTypes.contentEquals(arrayOf(android.graphics.Canvas::class.java))
+                } ?: trackDraw
                 if (drawMethod != null) {
                     hook(drawMethod).intercept { chain ->
                         val seekBar = chain.thisObject as? android.view.View
@@ -1822,7 +1982,34 @@ class SoundbarModule : XposedModule() {
                         }
                     }
                 }
-            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center slider percentage hook unavailable", it) }
+                if (trackDraw != null) {
+                    hook(trackDraw).intercept { chain ->
+                        val slider = chain.thisObject as? android.view.View ?: return@intercept chain.proceed()
+                        var proceeded = false
+                        try {
+                            NativeVolumePercentage.drawControlCenterTrack(slider) {
+                                proceeded = true
+                                chain.proceed()
+                            }
+                            null
+                        } catch (error: Throwable) {
+                            if (proceeded) throw error
+                            chain.proceed()
+                        }
+                    }
+                    // The ROM refreshes both blur drawables after draw when the track resizes.
+                    qsSlider.declaredMethods.firstOrNull {
+                        it.name == "updateBaseMixColorDrawableRadius" &&
+                            it.parameterTypes.contentEquals(arrayOf(Float::class.javaPrimitiveType))
+                    }?.let { method ->
+                        hook(method).intercept { chain ->
+                            val slider = chain.thisObject as? android.view.View
+                            val radius = slider?.let { NativeVolumePercentage.controlCenterSliderRadius(it) }
+                            if (radius == null) chain.proceed() else chain.proceed(arrayOf(radius))
+                        }
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center slider hooks unavailable", it) }
             runCatching {
                 val quickEntrance = Class.forName(
                     "com.oplus.systemui.plugins.qs.quickentrance.OplusQSQuickEntranceComponent",
@@ -2310,7 +2497,11 @@ class SoundbarModule : XposedModule() {
             installSystemUiPluginHooks(view.javaClass.classLoader)
             if (NativeSystemUiGlass.shouldHideFluidCloudStroke(view.context)) {
                 if (name == "com.oplus.systemui.plugins.shared.template.page.view.PageBackgroundView") {
-                    runCatching { Reflect.call(view, "setMultiLightParams", emptyList<Any>()) }
+                    runCatching {
+                        FloatingCardGlow.whileSuppressingEmptyLightParams {
+                            Reflect.call(view, "setMultiLightParams", emptyList<Any>())
+                        }
+                    }
                 } else if (name == "com.oplus.systemui.plugins.seedling.card.ui.view.CardGradientOverlayView") {
                     view.visibility = android.view.View.GONE
                     view.background = null

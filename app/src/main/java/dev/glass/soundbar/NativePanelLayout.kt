@@ -378,7 +378,10 @@ internal object NativePanelLayout {
         root.layoutParams = finalLp
         val radiusId = row.resources.getIdentifier("volume_vertical_row_radius_os17", "dimen", "com.android.systemui")
         val sliderRadius = if (radiusId != 0) row.resources.getDimension(radiusId) else sliderWidth / 2f
-        val radius = ((inset + sliderRadius) * (radiusScales[root] ?: 1f))
+        val glassDp = if (liquidGlassMaterials[root] == true)
+            panelSettings[root]?.radiusFor(LiquidGlassFeature.VOLUME_PANEL) ?: 0 else 0
+        val radius = (if (glassDp > 0) glassDp * root.resources.displayMetrics.density
+            else (inset + sliderRadius) * (radiusScales[root] ?: 1f))
             .coerceAtMost(minOf(panelWidth, panelHeight) / 2f)
 
         // Geometry diagnostics must survive even when a vendor moves or replaces
