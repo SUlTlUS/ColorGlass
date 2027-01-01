@@ -478,6 +478,16 @@ class SoundbarModule : XposedModule() {
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
+        if (param.packageName == BlurSampling.PACKAGE) {
+            runCatching {
+                val prefs = getRemotePreferences("panel")
+                if (!isSafeModeEnabled(prefs) && prefs.getBoolean("enabled", true)) {
+                    BlurSampling.install(this, param.classLoader)
+                    hookLog(Log.INFO, "GlassSoundbar", "BlurService half-resolution sampling enabled")
+                }
+            }.onFailure { hookLog(Log.WARN, "GlassSoundbar", "Keeping stock blur sampling", it) }
+            return
+        }
         if (param.packageName == GameMultiAppVolume.packageName) {
             val remotePrefs = runCatching { getRemotePreferences("panel").also(PanelSettings::connectRemote) }
                 .onFailure { ModuleDebugLog.w("GlassSoundbar", "Game settings IPC unavailable; using provider fallback", it) }

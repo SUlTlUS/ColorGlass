@@ -977,7 +977,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
     fun scopeSnapshot(): ScopeSnapshot = cachedSnapshot()
 
     fun requestGameScope(context: Context, onResult: (String?) -> Unit) {
-        requestScopes(context, requiredScopes + GameMultiAppVolume.packageName + "com.android.launcher", onResult)
+        requestScopes(context, requiredScopes + GameMultiAppVolume.packageName + "com.android.launcher" + BlurSampling.PACKAGE, onResult)
     }
 
     private fun requestScopes(context: Context, scopes: List<String>, onResult: (String?) -> Unit) {

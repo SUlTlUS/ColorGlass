@@ -1369,7 +1369,9 @@ internal object NativeSystemUiGlass {
         if (tracked == null) {
             scrimBehindViewRef = WeakReference(scrimView)
         }
-        if (scrimBehindViewRef?.get() === scrimView) {
+        val isBehind = scrimBehindViewRef?.get() === scrimView
+        val progressChanged = isBehind && amount != scrimBlurAmount
+        if (isBehind) {
             scrimBlurAmount = amount
             if (amount <= 0.001f) {
                 scrimBackdropReady = false
@@ -1381,6 +1383,19 @@ internal object NativeSystemUiGlass {
         val proxy = runCatching { Reflect.call(scrimExt, "getViewBlurProxy") }.getOrNull() ?: return
         val config = runCatching { Reflect.call(proxy, "getBlurConfig") }.getOrNull() ?: return
         applyScrimOverlay(scrimView, proxy, config, scrimView.context, force = false)
+        // ViewBlurProxy skips applying the new amount when the integer radius
+        // hasn't changed. The panel's mirror scale still moves within that step.
+        if (!progressChanged || amount >= 1f) return
+        val state = scrimStates[config] ?: return
+        if (!state.modified || state.lastBlurScale >= PanelSettings.DEFAULT_TINT_OPACITY) return
+        Reflect.call(proxy, "applyBlurConfig")
+        scrimView.invalidate()
+        if (android.os.Trace.isEnabled()) {
+            android.os.Trace.setCounter("ColorGlass shade progress", (amount * 10000).toLong())
+            val mix = Reflect.call(config, "getPlatformMixConfig") ?: return
+            val scale = Reflect.call(mix, "getMirrorScale") as? Float ?: return
+            android.os.Trace.setCounter("ColorGlass mirror scale", (scale * 10000).toLong())
+        }
     }
 
     /**
