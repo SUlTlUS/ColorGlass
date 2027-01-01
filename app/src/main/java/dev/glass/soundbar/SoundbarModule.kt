@@ -419,9 +419,13 @@ class SoundbarModule : XposedModule() {
         if (ModuleDebugLog.accepts(priority)) log(priority, tag, message, error)
     }
     @Volatile private var blockAppVolume = false
+    @Volatile private var preventCustomDpiReset = false
     private var frameworkPreferences: SharedPreferences? = null
     private val frameworkPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == "enabled" || key == "safe_mode" || key == "block_app_volume") updateVolumeKeyPolicy()
+        if (key == null || key == "enabled" || key == "safe_mode" ||
+            key == "block_app_volume" || key == "prevent_custom_dpi_reset") {
+            updateVolumeKeyPolicy()
+        }
     }
 
     private fun isSafeModeEnabled(preferences: SharedPreferences?): Boolean =
@@ -429,10 +433,13 @@ class SoundbarModule : XposedModule() {
 
     private fun updateVolumeKeyPolicy() {
         val preferences = frameworkPreferences ?: return
-        blockAppVolume = !isSafeModeEnabled(preferences) &&
-            preferences.getBoolean("enabled", true) &&
-            preferences.getBoolean("block_app_volume", false)
-        ModuleDebugLog.i("GlassSoundbar", "Native volume key routing enabled=$blockAppVolume")
+        val active = !isSafeModeEnabled(preferences) && preferences.getBoolean("enabled", true)
+        blockAppVolume = active && preferences.getBoolean("block_app_volume", false)
+        preventCustomDpiReset = active && preferences.getBoolean("prevent_custom_dpi_reset", false)
+        ModuleDebugLog.i(
+            "GlassSoundbar",
+            "Native volume key routing enabled=$blockAppVolume; preventCustomDpiReset=$preventCustomDpiReset",
+        )
     }
 
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
@@ -445,6 +452,10 @@ class SoundbarModule : XposedModule() {
                 ModuleDebugLog.w("GlassSoundbar", "Safe mode enabled; skipping system framework hooks")
                 return
             }
+            updateVolumeKeyPolicy()
+        }.onFailure { hookLog(Log.ERROR, "GlassSoundbar", "System framework preferences unavailable", it) }
+
+        runCatching {
             val policy = Class.forName("com.android.server.policy.PhoneWindowManager", false, param.classLoader)
             val dispatch = policy.getDeclaredMethod("dispatchDirectAudioEvent", KeyEvent::class.java).apply {
                 isAccessible = true
@@ -455,7 +466,6 @@ class SoundbarModule : XposedModule() {
             }
             val eventIndex = intercept.parameterTypes.indexOf(KeyEvent::class.java)
             val booleanResult = intercept.returnType == Boolean::class.javaPrimitiveType
-            updateVolumeKeyPolicy()
             var loggingInitialized = false
             hook(intercept).intercept { chain ->
                 // Native policy handles combinations, delays and consumed keys first.
@@ -478,6 +488,10 @@ class SoundbarModule : XposedModule() {
             }
             hookLog(Log.INFO, "GlassSoundbar", "System framework volume key hook installed: $intercept")
         }.onFailure { hookLog(Log.ERROR, "GlassSoundbar", "System framework volume key hook unavailable", it) }
+
+        runCatching {
+            NativeDpiGuard.install(this, param.classLoader, { preventCustomDpiReset }, ::hookLog)
+        }.onFailure { hookLog(Log.ERROR, "GlassSoundbar", "System framework DPI guard hook unavailable", it) }
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {

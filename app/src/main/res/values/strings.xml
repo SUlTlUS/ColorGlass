@@ -85,6 +85,7 @@
     <string name="section_shortcuts">快捷按钮</string>
     <string name="section_headset_modes">耳机模式切换</string>
     <string name="section_module">模块</string>
+    <string name="section_system">系统</string>
     <string name="section_interface">界面</string>
     <string name="section_config">配置</string>
     <string name="section_logs">日志</string>
@@ -136,6 +137,7 @@
     <string name="switch_hide_multi_app">关闭游戏时的自动多应用音量条</string>
     <string name="switch_left_side">音量条显示在左侧</string>
     <string name="switch_block_app_volume">禁止应用覆盖系统音量条</string>
+    <string name="switch_prevent_custom_dpi_reset">阻止自定义 DPI 重启恢复</string>
     <string name="toast_block_app_volume_hint">首次使用请在 LSPosed 勾选系统框架（system）并重启手机</string>
     <string name="row_grant_game_scope">授权游戏助手作用域</string>
     <string name="detail_grant_game_scope">授权后，游戏内音量条才能使用模块效果，并支持隐藏自动多应用音量条</string>

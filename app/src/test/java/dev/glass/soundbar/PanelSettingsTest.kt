@@ -471,6 +471,17 @@ class PanelSettingsTest {
         assertEquals("ColorGlass 5G", restored.customControlCenterCarrier)
     }
 
+    @Test fun preventCustomDpiResetDefaultsOffAndSurvivesBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.preventCustomDpiReset)
+
+        val enabled = PanelSettings.fromValues(mapOf("prevent_custom_dpi_reset" to true))
+        assertTrue(enabled.preventCustomDpiReset)
+
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(enabled)).getOrThrow()
+        assertTrue(restored.preventCustomDpiReset)
+    }
+
     @Test fun featureRadiiResetToPageDefaultsIndependentlyOfOpticalOverrides() {
         val global = PanelSettings()
         for (feature in LiquidGlassFeature.entries) {

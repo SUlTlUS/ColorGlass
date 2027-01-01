@@ -85,6 +85,7 @@
     <string name="section_shortcuts">바로가기 버튼</string>
     <string name="section_headset_modes">이어폰 모드 전환</string>
     <string name="section_module">모듈</string>
+    <string name="section_system">시스템</string>
     <string name="section_interface">인터페이스</string>
     <string name="section_config">구성</string>
     <string name="section_logs">로그</string>
@@ -136,6 +137,7 @@
     <string name="switch_hide_multi_app">게임 중 자동 다중 앱 볼륨 바 끄기</string>
     <string name="switch_left_side">볼륨 바를 왼쪽에 표시</string>
     <string name="switch_block_app_volume">앱이 시스템 볼륨 바를 덮지 못하게 하기</string>
+    <string name="switch_prevent_custom_dpi_reset">재부팅 시 사용자 지정 DPI 초기화 방지</string>
     <string name="toast_block_app_volume_hint">처음 사용할 때는 LSPosed에서 시스템 프레임워크(system)를 선택하고 휴대폰을 다시 시작하세요</string>
     <string name="row_grant_game_scope">게임 도우미 범위 허용</string>
     <string name="detail_grant_game_scope">허용해야 게임 내 볼륨 바에 모듈 효과를 적용하고 자동 다중 앱 볼륨 바를 숨길 수 있습니다</string>

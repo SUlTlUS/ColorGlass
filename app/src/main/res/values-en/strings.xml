@@ -85,6 +85,7 @@
     <string name="section_shortcuts">Shortcut Buttons</string>
     <string name="section_headset_modes">Headset Mode Cycle</string>
     <string name="section_module">Module</string>
+    <string name="section_system">System</string>
     <string name="section_interface">Interface</string>
     <string name="section_config">Configuration</string>
     <string name="section_logs">Diagnostics</string>
@@ -136,6 +137,7 @@
     <string name="switch_hide_multi_app">Hide Auto Multi-App Volume in Games</string>
     <string name="switch_left_side">Show Volume Bar on Left</string>
     <string name="switch_block_app_volume">Prevent Apps Overriding Volume Bar</string>
+    <string name="switch_prevent_custom_dpi_reset">Prevent Custom DPI Reset on Reboot</string>
     <string name="toast_block_app_volume_hint">Enable System Framework (system) in LSPosed and reboot first</string>
     <string name="row_grant_game_scope">Authorize Game Assistant Scope</string>
     <string name="detail_grant_game_scope">Required for in-game volume bar styling and hiding automatic multi-app sliders</string>

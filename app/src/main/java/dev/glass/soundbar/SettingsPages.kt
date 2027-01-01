@@ -498,6 +498,7 @@ internal fun SettingsTabContent(
     onRequestClearLog: () -> Unit,
 ) {
     val context = LocalContext.current
+    val systemFrameworkHint = stringResource(R.string.toast_block_app_volume_hint)
     Ios27ListSection(title = stringResource(R.string.section_module)) {
         SettingsListRows(ModuleSectionRow.entries) { row ->
             when (row) {
@@ -509,6 +510,15 @@ internal fun SettingsTabContent(
                 }
                 ModuleSectionRow.ICON -> SettingSwitchRow(stringResource(R.string.row_show_launcher_icon), launcherVisible, onLauncherVisibleChange)
             }
+        }
+    }
+    Ios27ListSection(title = stringResource(R.string.section_system)) {
+        SettingSwitchRow(
+            title = stringResource(R.string.switch_prevent_custom_dpi_reset),
+            checked = settings.preventCustomDpiReset,
+        ) {
+            onChange(settings.copy(preventCustomDpiReset = it))
+            if (it) Toast.makeText(context, systemFrameworkHint, Toast.LENGTH_LONG).show()
         }
     }
     val appLiquidGlassDetail = when {
