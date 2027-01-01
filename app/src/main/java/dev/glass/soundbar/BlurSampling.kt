@@ -12,17 +12,30 @@ import kotlin.math.roundToInt
 internal object BlurSampling {
     const val PACKAGE = "com.oplus.blur"
     private const val STOCK = 0.25f
-    private const val TARGET = 0.5f
+    const val KEY = "glass_sampling_percent"
+    const val DEFAULT_PERCENT = 50
+    fun normalize(percent: Int): Int = when (percent) {
+        25, 50, 75, 100 -> percent
+        else -> DEFAULT_PERCENT
+    }
+
+    fun percentAt(progress: Float): Int = 25 * (1 + (progress.coerceIn(0f, 1f) * 3).roundToInt())
+    fun progress(percent: Int): Float = (normalize(percent) - 25) / 75f
+    fun pixels(dimension: Int, percent: Int): Int =
+        (dimension * (normalize(percent) / 100f)).roundToInt().coerceAtLeast(1)
     private const val SCALE_KEY = "on_blur_ready_buffer_scale"
 
-    fun bufferSize(name: String, dimension: Int, original: Int): Int {
+    fun bufferSize(name: String, dimension: Int, original: Int, percent: Int = DEFAULT_PERCENT): Int {
         if (!name.startsWith("BufferBlur_") || dimension <= 0 ||
             original != (dimension * STOCK).roundToInt().coerceAtLeast(1)
         ) return original
-        return (dimension * TARGET).roundToInt().coerceAtLeast(1)
+        return pixels(dimension, percent)
     }
 
-    fun install(module: XposedModule, loader: ClassLoader) {
+    fun install(module: XposedModule, loader: ClassLoader, percent: Int) {
+        // Cached native workspaces must use the same scale throughout the process lifetime.
+        val target = normalize(percent) / 100f
+        if (target == STOCK) return
         fun type(name: String) = Class.forName(name, false, loader)
         val capture = type("com.oplus.blur.util.CaptureLayerUtils")
         capture.getDeclaredMethod("d", SurfaceControl::class.java, Rect::class.java, Boolean::class.javaPrimitiveType)
@@ -51,25 +64,25 @@ internal object BlurSampling {
         val ready = AtomicBoolean(false)
         for (setter in setters) {
             module.hook(setter).intercept { chain ->
-                if (ready.get() && chain.getArg(0) == STOCK) chain.proceed(arrayOf(TARGET))
+                if (ready.get() && chain.getArg(0) == STOCK) chain.proceed(arrayOf(target))
                 else chain.proceed()
             }
         }
         module.hook(size).intercept { chain ->
             val original = chain.proceed() as Int
-            if (ready.get()) bufferSize(chain.getArg(0) as String, chain.getArg(1) as Int, original)
+            if (ready.get()) bufferSize(chain.getArg(0) as String, chain.getArg(1) as Int, original, percent)
             else original
         }
         module.hook(create).intercept { chain ->
             if (ready.get() && chain.getArg(2) == STOCK) {
-                chain.proceed(arrayOf(chain.getArg(0), chain.getArg(1), TARGET))
+                chain.proceed(arrayOf(chain.getArg(0), chain.getArg(1), target))
             } else chain.proceed()
         }
         for (writer in writers) {
             module.hook(writer).intercept { chain ->
                 val result = chain.proceed()
                 val bundle = chain.getArg(0) as Bundle
-                if (ready.get() && bundle.getFloat(SCALE_KEY) == STOCK) bundle.putFloat(SCALE_KEY, TARGET)
+                if (ready.get() && bundle.getFloat(SCALE_KEY) == STOCK) bundle.putFloat(SCALE_KEY, target)
                 result
             }
         }

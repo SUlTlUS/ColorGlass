@@ -193,7 +193,7 @@ internal fun HomeTabContent(
     onOpenSponsor: () -> Unit,
 ) {
     val allScopesReady = scopeSnapshot.systemUi && scopeSnapshot.systemFramework &&
-        scopeSnapshot.gameSpace && scopeSnapshot.launcher
+        scopeSnapshot.gameSpace && scopeSnapshot.launcher && scopeSnapshot.blurService
     Ios27ListSection(title = stringResource(R.string.section_module)) {
         val colors = LocalIos27PageColors.current
         SettingsListRows(HomeStatusSectionRow.entries) { row ->
@@ -382,6 +382,7 @@ private fun HomeScopeStatusRow(
         ScopeStatusItem(stringResource(R.string.scope_system), scopeSnapshot.systemFramework, required = true),
         ScopeStatusItem(stringResource(R.string.scope_games), scopeSnapshot.gameSpace, required = false),
         ScopeStatusItem(stringResource(R.string.scope_launcher), scopeSnapshot.launcher, required = false),
+        ScopeStatusItem(stringResource(R.string.scope_blur_service), scopeSnapshot.blurService, required = false),
     )
     val readyCount = items.count { it.active }
     val clickModifier = if (allScopesReady) Modifier else Modifier.clickable(onClick = onRequestScope)
@@ -427,6 +428,8 @@ private fun HomeScopeStatusRow(
             ScopeStatusPill(items[2], Modifier.weight(1f))
             ScopeStatusPill(items[3], Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        ScopeStatusPill(items[4], Modifier.fillMaxWidth())
     }
 }
 
@@ -628,7 +631,7 @@ private fun MaterialSection(
 private enum class SystemUiGlassSwitchRow {
     VOLUME_PANEL, NOTIFICATION, CONTROL_CENTER, HEADS_UP, FLUID_CLOUD, LOCKSCREEN, LAUNCHER, RECENTS
 }
-private enum class SystemUiGlassParamRow { BLUR_FPS, LIQUID_GLASS }
+private enum class SystemUiGlassParamRow { BLUR_FPS, SAMPLING_RESOLUTION, LIQUID_GLASS }
 private enum class ShadeBackdropRow { SHADE_TONE, SHADE_OPACITY, SHADE_BLUR }
 
 @Composable
@@ -724,6 +727,9 @@ internal fun SystemUiLiquidGlassSection(
                     onAnchorViewRelease = onFpsAnchorViewRelease,
                     onClick = onOpenFpsMenu,
                 )
+                SystemUiGlassParamRow.SAMPLING_RESOLUTION -> SamplingResolutionSlider(settings.glassSamplingPercent) {
+                    onChange(settings.copy(glassSamplingPercent = it))
+                }
                 SystemUiGlassParamRow.LIQUID_GLASS -> Ios27ListRow(
                     title = stringResource(R.string.liquid_glass_page_title),
                     detail = liquidGlassDetail,
@@ -731,6 +737,34 @@ internal fun SystemUiLiquidGlassSection(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SamplingResolutionSlider(saved: Int, onCommit: (Int) -> Unit) {
+    var percent by remember(saved) { mutableStateOf(BlurSampling.normalize(saved)) }
+    val bounds = LocalContext.current.getSystemService(android.view.WindowManager::class.java)
+        .maximumWindowMetrics.bounds
+    val width = BlurSampling.pixels(bounds.width(), percent)
+    val height = BlurSampling.pixels(bounds.height(), percent)
+    Column {
+        SettingsSlider(
+            title = stringResource(R.string.row_sampling_resolution, percent),
+            value = BlurSampling.progress(percent),
+            defaultValue = BlurSampling.progress(BlurSampling.DEFAULT_PERCENT),
+            onValueChange = { percent = BlurSampling.percentAt(it) },
+            onValueChangeFinished = { if (percent != saved) onCommit(percent) },
+            onReset = {
+                percent = BlurSampling.DEFAULT_PERCENT
+                onCommit(percent)
+            },
+        )
+        Text(
+            text = stringResource(R.string.sampling_resolution_hint, width, height),
+            style = Ios27Tokens.Type.Footnote,
+            color = LocalIos27PageColors.current.secondaryLabel,
+            modifier = Modifier.padding(horizontal = Ios27Tokens.RowPadding.dp).padding(bottom = 12.dp),
+        )
     }
 }
 

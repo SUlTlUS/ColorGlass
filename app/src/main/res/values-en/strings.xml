@@ -90,6 +90,9 @@
     <!-- Material & Adjustments -->
     <string name="row_material">Material</string>
     <string name="row_glass_blur_fps">Sampling Rate</string>
+    <string name="row_sampling_resolution">Sampling resolution %1$d%%</string>
+    <string name="sampling_resolution_hint">%1$d × %2$d · Restart scope to apply</string>
+    <string name="scope_blur_service">Blur service</string>
     <string name="blur_fps_static">Static</string>
     <string name="blur_fps_30">30 Hz</string>
     <string name="blur_fps_60">60 Hz</string>
@@ -191,7 +194,7 @@
     <string name="dialog_cancel">Cancel</string>
     <string name="dialog_confirm">OK</string>
     <string name="dialog_restart_title">Restart Scope</string>
-    <string name="dialog_restart_message">SystemUI and Game Assistant will be restarted via Root to apply changes. Continue?</string>
+    <string name="dialog_restart_message">Restart SystemUI and any selected Launcher, Games and Blur Service processes using root? The screen may briefly flicker.</string>
     <string name="dialog_restart_confirm">Restart</string>
     <string name="toast_restart_sent">Scope restart requested</string>
     <string name="toast_restart_failed">Restart failed. Check Root permission</string>

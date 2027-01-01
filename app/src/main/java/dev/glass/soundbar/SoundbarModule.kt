@@ -482,8 +482,9 @@ class SoundbarModule : XposedModule() {
             runCatching {
                 val prefs = getRemotePreferences("panel")
                 if (!isSafeModeEnabled(prefs) && prefs.getBoolean("enabled", true)) {
-                    BlurSampling.install(this, param.classLoader)
-                    hookLog(Log.INFO, "GlassSoundbar", "BlurService half-resolution sampling enabled")
+                    val percent = BlurSampling.normalize(prefs.getInt(BlurSampling.KEY, BlurSampling.DEFAULT_PERCENT))
+                    BlurSampling.install(this, param.classLoader, percent)
+                    hookLog(Log.INFO, "GlassSoundbar", "BlurService sampling $percent%")
                 }
             }.onFailure { hookLog(Log.WARN, "GlassSoundbar", "Keeping stock blur sampling", it) }
             return

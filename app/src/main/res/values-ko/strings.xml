@@ -90,6 +90,9 @@
     <!-- Material & Adjustments -->
     <string name="row_material">재질</string>
     <string name="row_glass_blur_fps">샘플링 속도</string>
+    <string name="row_sampling_resolution">샘플링 해상도 %1$d%%</string>
+    <string name="sampling_resolution_hint">%1$d × %2$d · 범위를 다시 시작하면 적용됩니다</string>
+    <string name="scope_blur_service">블러 서비스</string>
     <string name="blur_fps_static">정적</string>
     <string name="blur_fps_30">30 Hz</string>
     <string name="blur_fps_60">60 Hz</string>
@@ -191,7 +194,7 @@
     <string name="dialog_cancel">취소</string>
     <string name="dialog_confirm">확인</string>
     <string name="dialog_restart_title">범위 다시 시작</string>
-    <string name="dialog_restart_message">Root 권한으로 시스템 UI와 게임 도우미를 다시 시작해 최신 구성을 적용합니다. 화면이 잠시 깜박입니다. 계속할까요?</string>
+    <string name="dialog_restart_message">Root 권한으로 시스템 UI 및 선택한 홈 화면, 게임 도우미, 블러 서비스를 다시 시작합니다. 화면이 잠시 깜박일 수 있습니다. 계속할까요?</string>
     <string name="dialog_restart_confirm">다시 시작</string>
     <string name="toast_restart_sent">범위 다시 시작을 요청했습니다</string>
     <string name="toast_restart_failed">다시 시작하지 못했습니다. Root 권한을 확인하세요</string>

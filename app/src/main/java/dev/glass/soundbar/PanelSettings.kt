@@ -237,6 +237,7 @@ internal data class PanelSettings(
     val recentsBackdropOpacity: Float = DEFAULT_TINT_OPACITY,
     val recentsBackdropBlurScale: Float = DEFAULT_TINT_OPACITY,
     val featureRadii: Map<String, Int> = emptyMap(),
+    val glassSamplingPercent: Int = BlurSampling.DEFAULT_PERCENT,
 ) {
     fun radiusFor(feature: LiquidGlassFeature): Int = featureRadii[feature.key] ?: defaultRadiusFor(feature)
 
@@ -613,6 +614,9 @@ internal data class PanelSettings(
                             c.getColumnIndex("feature_radii").let { if (it >= 0) c.getString(it) else null },
                             c.getColumnIndex("glass_corner_radius_dp").let { if (it >= 0) c.getInt(it) else 0 },
                         ),
+                        c.getColumnIndex(BlurSampling.KEY).let {
+                            if (it >= 0) BlurSampling.normalize(c.getInt(it)) else BlurSampling.DEFAULT_PERCENT
+                        },
                     ) else null
                 }
             }.onFailure { ModuleDebugLog.e("GlassSoundbar", "Panel settings provider unavailable; retaining saved settings", it) }.getOrNull()
@@ -722,6 +726,7 @@ internal data class PanelSettings(
             (p["recents_backdrop_opacity"] as? Float ?: DEFAULT_TINT_OPACITY).coerceIn(0f, 1f),
             (p["recents_backdrop_blur_scale"] as? Float ?: DEFAULT_TINT_OPACITY).coerceIn(0f, 1f),
             readFeatureRadii(p["feature_radii"] as? String, p["glass_corner_radius_dp"] as? Int ?: 0),
+            BlurSampling.normalize(p[BlurSampling.KEY] as? Int ?: BlurSampling.DEFAULT_PERCENT),
         )
         }
 
@@ -808,6 +813,7 @@ internal data class PanelSettings(
                 .putFloat("shade_backdrop_opacity", settings.shadeBackdropOpacity.coerceIn(0f, 1f))
                 .remove("glass_corner_radius_dp")
                 .putInt("glass_blur_fps", GlassBlurFps.fromFps(settings.glassBlurFps).fps)
+                .putInt(BlurSampling.KEY, BlurSampling.normalize(settings.glassSamplingPercent))
                 .putString("ios27_preset", settings.ios27Preset)
                 .putString("ios27_custom_params", settings.ios27CustomParams)
                 .putString("ios27_saved_presets", settings.ios27SavedPresets)
@@ -857,6 +863,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
         val systemFramework: Boolean,
         val gameSpace: Boolean,
         val launcher: Boolean = false,
+        val blurService: Boolean = false,
         val connecting: Boolean = false,
     ) {
         val isReady: Boolean get() = connected && systemUi && systemFramework
@@ -888,6 +895,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
         systemFramework = scopes.contains("system"),
         gameSpace = scopes.contains(GameMultiAppVolume.packageName),
         launcher = scopes.contains("com.android.launcher"),
+        blurService = scopes.contains(BlurSampling.PACKAGE),
         connecting = false,
     )
 
@@ -998,6 +1006,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
                             "system" -> latest.systemFramework
                             GameMultiAppVolume.packageName -> latest.gameSpace
                             "com.android.launcher" -> latest.launcher
+                            BlurSampling.PACKAGE -> latest.blurService
                             else -> scope.contains(target)
                         }
                     }
@@ -1023,6 +1032,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
         if (snapshot.systemFramework) add("system")
         if (snapshot.gameSpace) add(GameMultiAppVolume.packageName)
         if (snapshot.launcher) add("com.android.launcher")
+        if (snapshot.blurService) add(BlurSampling.PACKAGE)
     }.joinToString().ifEmpty { "none" }
 
     private fun openManager(context: Context, onResult: (String?) -> Unit) {
@@ -1062,6 +1072,7 @@ internal object ActivationStatus : XposedServiceHelper.OnServiceListener {
             val ok = runCatching {
                 val root = ProcessBuilder("su").redirectErrorStream(true).start()
                 root.outputStream.bufferedWriter().use { writer ->
+                    if (snapshot.blurService) writer.write("killall ${BlurSampling.PACKAGE}\n")
                     writer.write("killall com.android.systemui\n")
                     if (snapshot.gameSpace) {
                         writer.write("killall com.oplus.games\n")
@@ -1156,7 +1167,7 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_round_small_tiles", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "status_bar_clock_enabled", "control_center_clock_show_seconds", "control_center_clock_format", "control_center_clock_center_colon", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale", "fluid_cloud_effect", "fluid_cloud_other_effect", "feature_radii")).apply {
+        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_round_small_tiles", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "status_bar_clock_enabled", "control_center_clock_show_seconds", "control_center_clock_format", "control_center_clock_center_colon", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale", "fluid_cloud_effect", "fluid_cloud_other_effect", "feature_radii", BlurSampling.KEY)).apply {
             addRow(arrayOf<Any?>(
                 if (settings.enabled) 1 else 0,
                 if (settings.safeMode) 1 else 0,
@@ -1240,6 +1251,7 @@ class SettingsProvider : ContentProvider() {
                 settings.fluidCloudEffect.key,
                 settings.otherFluidCloudEffect.key,
                 settings.encodeFeatureRadii(),
+                settings.glassSamplingPercent,
             ))
         }
     }
