@@ -1255,7 +1255,7 @@ internal object NativeSystemUiGlass {
 
     fun currentMediaCoverColor(): Int = mediaCoverColorArgb
 
-    fun resolveMediaRimColor(host: View): Int {
+    fun resolveMediaRimColor(host: View, allowBlack: Boolean = false): Int {
         var cur: Any? = host
         var depth = 0
         var isMedia = false
@@ -1277,7 +1277,7 @@ internal object NativeSystemUiGlass {
                     val isDefault = Reflect.field(cur, "defaultCover") as? Boolean ?: false
                     if (isDefault) 0 else (Reflect.field(cur, "primaryColor80") as? Int ?: 0)
                 }.getOrDefault(0)
-                if (directColor != 0 && (directColor and 0x00FFFFFF) != 0) {
+                if (directColor != 0 && (allowBlack || (directColor and 0x00FFFFFF) != 0)) {
                     return directColor or 0xFF000000.toInt()
                 }
             }

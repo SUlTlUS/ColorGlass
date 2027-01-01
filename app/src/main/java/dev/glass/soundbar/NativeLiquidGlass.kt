@@ -51,6 +51,7 @@ internal object NativeLiquidGlass {
         val opacityScale: Float,
         val sampledTintArgb: Int = 0,
         val rimColorArgb: Int = 0,
+        val qsPlayer: Boolean = false,
         val opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
     )
 
@@ -616,12 +617,15 @@ internal object NativeLiquidGlass {
             else -> targetConfig?.let { sampleNativeOverlayArgb(it) }?.takeIf { it ushr 24 != 0 }
                 ?: directTint(host, drawable)
         }
+        val qsPlayer = target.role == LiquidGlassSurfaceRole.PANEL &&
+            host.parent?.javaClass?.name == "com.oplus.systemui.qs.media.OplusQsNormalMediaPanelView" &&
+            !NativeSystemUiGlass.isSecondaryDialogHost(host)
         val rimColorArgb = if (
             target.scope != LiquidGlassScope.VOLUME &&
             target.scope != LiquidGlassScope.LOCKSCREEN &&
             target.scope != LiquidGlassScope.RECENTS && target.scope != LiquidGlassScope.LAUNCHER
         ) {
-            NativeSystemUiGlass.resolveMediaRimColor(host)
+            NativeSystemUiGlass.resolveMediaRimColor(host, allowBlack = qsPlayer)
         } else 0
         return runCatching {
             val night = host.resources.configuration.isNightModeActive
@@ -661,6 +665,7 @@ internal object NativeLiquidGlass {
                 opacityScale = target.opacityScale,
                 sampledTintArgb = sampledTintArgb,
                 rimColorArgb = rimColorArgb,
+                qsPlayer = qsPlayer,
                 opticalParams = target.opticalParams,
             )
             if (renderer.lastState != state) {
@@ -678,6 +683,7 @@ internal object NativeLiquidGlass {
                     target = target,
                     sampledTintArgb = sampledTintArgb,
                     rimColorArgb = rimColorArgb,
+                    qsPlayer = qsPlayer,
                 )
                 val glass = RenderEffect.createRuntimeShaderEffect(shader, "content")
                 val radiusPx = target.scope.inputBlurRadius(target.opticalParams).toFloat()
@@ -761,6 +767,7 @@ internal object NativeLiquidGlass {
         target: SurfaceTarget,
         sampledTintArgb: Int = 0,
         rimColorArgb: Int = 0,
+        qsPlayer: Boolean = false,
     ) {
         val spec = LiquidGlassParams.ios27Spec(target.role, night, target.tone, target.tintEnabled, target.opacityScale)
         val p = target.opticalParams
@@ -814,7 +821,10 @@ internal object NativeLiquidGlass {
         shader.setFloatUniform("uBlackVeilAlpha", blackVeilAlpha)
         shader.setFloatUniform("uRim", spec.rim * p.rimScale, spec.rimWidthDp * p.rimWidthScale, spec.rimTail, spec.rimFocus)
         shader.setFloatUniform("uRimAdded", spec.rimAdded * p.rimScale)
-        shader.setFloatUniform("uHairline", spec.hairline * p.rimScale, spec.hairlineSide * p.rimScale)
+        // Keep the dark part of the small player's rim under the album-colored shine.
+        val line = if (qsPlayer) maxOf(spec.hairline, 0.55f) else spec.hairline
+        val side = if (qsPlayer) maxOf(spec.hairlineSide, 0.9f) else spec.hairlineSide
+        shader.setFloatUniform("uHairline", line * p.rimScale, side * p.rimScale)
         shader.setFloatUniform("uMenuRim", spec.menuRimSide * p.rimScale, spec.menuRimCorner * p.rimScale, spec.menuRimFlat * p.rimScale, spec.menuRimShine * p.rimScale)
         shader.setFloatUniform("uShineTurns0", turns[0], turns[1], turns[2], turns[3])
         shader.setFloatUniform("uShineTurns1", turns[4], turns[5], turns[6], turns[7])
