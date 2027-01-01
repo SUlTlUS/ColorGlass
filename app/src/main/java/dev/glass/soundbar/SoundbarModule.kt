@@ -78,6 +78,9 @@ class SoundbarModule : XposedModule() {
     private val hookedClockLoaders = java.util.Collections.synchronizedSet(
         java.util.Collections.newSetFromMap(java.util.WeakHashMap<ClassLoader, Boolean>())
     )
+    private val hookedCarrierCallbacks = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<Class<*>, Boolean>())
+    )
 
     private fun installClockPluginHooks(loader: ClassLoader?) {
         if (loader == null || !hookedClockLoaders.add(loader)) return
@@ -1842,7 +1845,10 @@ class SoundbarModule : XposedModule() {
                     hook(method).intercept { chain ->
                         val result = chain.proceed()
                         runCatching {
-                            chain.thisObject?.let(NativeControlCenterHeader::syncQuickEntrance)
+                            val component = chain.thisObject ?: return@runCatching
+                            NativeControlCenterHeader.syncQuickEntrance(component)
+                            (Reflect.call(component, "getCarrierTextContainer") as? android.view.View)
+                                ?.let(NativeControlCenterCarrier::syncContainer)
                         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Control Center header sync failed", it) }
                         result
                     }
@@ -1869,6 +1875,8 @@ class SoundbarModule : XposedModule() {
                             val footer = chain.thisObject as? android.view.View ?: return@runCatching
                             NativeControlCenterHeader.syncFooter(footer)
                             Reflect.fieldOrNull(footer, "mClockView")?.let(NativeControlCenterClock::refreshClock)
+                            (Reflect.fieldOrNull(footer, "mOplusQSCarrier") as? android.widget.TextView)
+                                ?.let { NativeControlCenterCarrier.syncCarrierView(it) }
                         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS footer header sync failed", it) }
                         result
                     }
@@ -2003,12 +2011,102 @@ class SoundbarModule : XposedModule() {
                         runCatching {
                             chain.thisObject?.let { header ->
                                 Reflect.fieldOrNull(header, "clockView")?.let(NativeControlCenterClock::refreshClock)
+                                (header as? android.view.View)?.let(NativeControlCenterCarrier::syncContainer)
                             }
                         }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Simple QS header clock refresh failed", it) }
                         result
                     }
                 }
             }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Simple QS header clock hook unavailable", it) }
+            runCatching {
+                val carrierCtrl = Class.forName(
+                    "com.oplus.systemui.qs.OplusQSCarrierTextController",
+                    false,
+                    param.classLoader,
+                )
+                carrierCtrl.declaredMethods.filter {
+                    it.name == "setListening" && it.parameterCount == 1
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val cb = chain.getArg(0)
+                        if (cb != null) {
+                            val cbClass = cb.javaClass
+                            if (hookedCarrierCallbacks.add(cbClass)) {
+                                runCatching {
+                                    cbClass.declaredMethods.filter {
+                                        it.name == "updateCarrierInfo" && it.parameterCount == 1
+                                    }.forEach { m ->
+                                        hook(m).intercept { cbChain ->
+                                            val cbResult = cbChain.proceed()
+                                            runCatching {
+                                                val info = cbChain.getArg(0)
+                                                val stockText = info?.let {
+                                                    Reflect.fieldOrNull(it, "carrierText") as? CharSequence
+                                                }
+                                                val owner = cbChain.thisObject?.let {
+                                                    Reflect.fieldOrNull(it, "this\$0") as? android.widget.TextView
+                                                }
+                                                NativeControlCenterCarrier.syncCarrierView(owner, stockText)
+                                            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Carrier info sync failed", it) }
+                                            cbResult
+                                        }
+                                    }
+                                    cbClass.declaredMethods.filter {
+                                        it.name == "setVisible" && it.parameterCount == 1
+                                    }.forEach { m ->
+                                        hook(m).intercept { cbChain ->
+                                            val cbResult = cbChain.proceed()
+                                            runCatching {
+                                                val owner = cbChain.thisObject?.let {
+                                                    Reflect.fieldOrNull(it, "this\$0") as? android.widget.TextView
+                                                }
+                                                NativeControlCenterCarrier.syncCarrierView(owner)
+                                            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Carrier visibility sync failed", it) }
+                                            cbResult
+                                        }
+                                    }
+                                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Carrier callback hook failed: ${cbClass.name}", it) }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "CarrierTextController hook unavailable", it) }
+            runCatching {
+                val qsCarrier = Class.forName(
+                    "com.oplus.systemui.qs.widget.OplusQSCarrierText",
+                    false,
+                    param.classLoader,
+                )
+                val targetNames = setOf("onAttachedToWindow", "setListening", "updateEverything")
+                qsCarrier.declaredMethods.filter { it.name in targetNames }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            NativeControlCenterCarrier.syncCarrierView(chain.thisObject as? android.widget.TextView)
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "QS carrier sync failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "OplusQSCarrierText hook unavailable", it) }
+            runCatching {
+                val secondCarrier = Class.forName(
+                    "com.oplus.systemui.qs.widget.OplusSecondCarrierText",
+                    false,
+                    param.classLoader,
+                )
+                secondCarrier.declaredMethods.filter {
+                    it.name == "onAttachedToWindow" && it.parameterCount == 0
+                }.forEach { method ->
+                    hook(method).intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            NativeControlCenterCarrier.syncCarrierView(chain.thisObject as? android.widget.TextView)
+                        }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Second carrier sync failed", it) }
+                        result
+                    }
+                }
+            }.onFailure { ModuleDebugLog.w("GlassSoundbar", "OplusSecondCarrierText hook unavailable", it) }
             val blurDrawable = Class.forName("com.oplusos.systemui.common.blurability.drawable.AutoBlurDrawable", false, param.classLoader)
             blurDrawable.declaredMethods.filter { it.name == "draw" && it.parameterCount == 1 }.forEach { method ->
                 hook(method).intercept { chain ->

@@ -34,7 +34,11 @@
     <string name="switch_control_center_top_buttons_glass">상단 버튼 글래스 효과</string>
     <string name="switch_control_center_sliders_and_devices_glass">밝기·볼륨 슬라이더와 기기 카드</string>
     <string name="switch_control_center_secondary_pages_glass">하위 페이지(상세 및 미디어 패널)</string>
-    <string name="section_control_center_header">상단 버튼</string>
+    <string name="section_control_center_header">상단 버튼 및 통신사</string>
+    <string name="switch_hide_control_center_carrier">통신사 이름 숨기기</string>
+    <string name="row_custom_control_center_carrier">사용자 지정 통신사 이름</string>
+    <string name="custom_control_center_carrier_hint">알림 센터와 제어 센터 상단의 통신사 문구를 바꿉니다. 비워 두면 시스템 기본값을 사용합니다.</string>
+    <string name="custom_control_center_carrier_placeholder">비워 두면 시스템 기본값</string>
     <string name="switch_hide_control_center_edit_button">편집 버튼 숨기기</string>
     <string name="switch_hide_control_center_settings_button">설정 버튼 숨기기</string>
     <string name="section_control_center_clock">상단 시계</string>

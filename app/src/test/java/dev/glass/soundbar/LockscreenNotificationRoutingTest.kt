@@ -433,4 +433,52 @@ class LockscreenNotificationRoutingTest {
             ControlCenterClockPolicy.previewFormat("", true, fixedMillis, java.util.Locale.US, utc),
         )
     }
+
+    @Test fun controlCenterCarrierPolicyHidesCustomizesAndRestores() {
+        val globalOff = PanelSettings(
+            enabled = false,
+            hideControlCenterCarrier = true,
+            customControlCenterCarrier = "Custom",
+        )
+        assertFalse(ControlCenterCarrierPolicy.shouldHide(globalOff))
+        assertEquals("China Mobile", ControlCenterCarrierPolicy.resolveText(globalOff, "China Mobile"))
+
+        val customOnly = PanelSettings(
+            enabled = true,
+            hideControlCenterCarrier = false,
+            customControlCenterCarrier = " ColorGlass 5G\n",
+        )
+        assertFalse(ControlCenterCarrierPolicy.shouldHide(customOnly))
+        assertEquals("ColorGlass 5G", ControlCenterCarrierPolicy.resolveText(customOnly, "China Mobile"))
+
+        val blankCustom = PanelSettings(
+            enabled = true,
+            hideControlCenterCarrier = false,
+            customControlCenterCarrier = "   ",
+        )
+        assertEquals("China Mobile", ControlCenterCarrierPolicy.resolveText(blankCustom, "China Mobile"))
+
+        val hidden = PanelSettings(enabled = true, hideControlCenterCarrier = true)
+        assertTrue(ControlCenterCarrierPolicy.shouldHide(hidden))
+        assertEquals(
+            ControlCenterCarrierPolicy.VISIBILITY_GONE to 0,
+            ControlCenterCarrierPolicy.resolveVisibility(true, 0, null),
+        )
+        assertEquals(
+            ControlCenterCarrierPolicy.VISIBILITY_GONE to ControlCenterCarrierPolicy.VISIBILITY_GONE,
+            ControlCenterCarrierPolicy.resolveVisibility(true, ControlCenterCarrierPolicy.VISIBILITY_GONE, null),
+        )
+        assertEquals(
+            ControlCenterCarrierPolicy.VISIBILITY_GONE to 0,
+            ControlCenterCarrierPolicy.resolveVisibility(true, 0, ControlCenterCarrierPolicy.VISIBILITY_GONE),
+        )
+        assertEquals(
+            0 to null,
+            ControlCenterCarrierPolicy.resolveVisibility(false, ControlCenterCarrierPolicy.VISIBILITY_GONE, 0),
+        )
+        assertEquals(
+            4 to null,
+            ControlCenterCarrierPolicy.resolveVisibility(false, 4, null),
+        )
+    }
 }

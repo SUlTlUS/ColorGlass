@@ -34,7 +34,11 @@
     <string name="switch_control_center_top_buttons_glass">Top Header Buttons Glass</string>
     <string name="switch_control_center_sliders_and_devices_glass">Sliders &amp; Device Cards</string>
     <string name="switch_control_center_secondary_pages_glass">Secondary Detail &amp; Media Sheets</string>
-    <string name="section_control_center_header">Header Buttons</string>
+    <string name="section_control_center_header">Header Buttons &amp; Carrier</string>
+    <string name="switch_hide_control_center_carrier">Hide Carrier Name</string>
+    <string name="row_custom_control_center_carrier">Custom Carrier Name</string>
+    <string name="custom_control_center_carrier_hint">Replace the carrier text at the top of Control Center and Notification Shade. Leave empty for system default.</string>
+    <string name="custom_control_center_carrier_placeholder">Leave empty for system default</string>
     <string name="switch_hide_control_center_edit_button">Hide Edit Button</string>
     <string name="switch_hide_control_center_settings_button">Hide Settings Button</string>
     <string name="section_control_center_clock">Header Clock</string>

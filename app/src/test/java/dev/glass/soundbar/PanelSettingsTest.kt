@@ -361,6 +361,31 @@ class PanelSettingsTest {
         assertTrue(restored.controlCenterClockCenterColon)
     }
 
+    @Test fun controlCenterCarrierDefaultsSanitizeAndSurviveBackup() {
+        val defaults = PanelSettings.fromValues(emptyMap<String, Any?>())
+        assertFalse(defaults.hideControlCenterCarrier)
+        assertEquals("", defaults.customControlCenterCarrier)
+
+        val overlong = "  " + "A".repeat(ControlCenterCarrierPolicy.MAX_CARRIER_LENGTH + 15) + "\n"
+        val configured = PanelSettings.fromValues(
+            mapOf(
+                "hide_control_center_carrier" to true,
+                "custom_control_center_carrier" to overlong,
+            ),
+        )
+        assertTrue(configured.hideControlCenterCarrier)
+        assertEquals(ControlCenterCarrierPolicy.MAX_CARRIER_LENGTH, configured.customControlCenterCarrier.length)
+        assertFalse(configured.customControlCenterCarrier.contains("\n"))
+
+        val custom = defaults.copy(
+            hideControlCenterCarrier = false,
+            customControlCenterCarrier = "ColorGlass 5G",
+        )
+        val restored = PanelSettingsJson.decode(PanelSettingsJson.encode(custom)).getOrThrow()
+        assertFalse(restored.hideControlCenterCarrier)
+        assertEquals("ColorGlass 5G", restored.customControlCenterCarrier)
+    }
+
     @Test fun unifiedRadiusDefaultsToAutomaticAndSurvivesBackup() {
         assertEquals(0, PanelSettings.fromValues(emptyMap<String, Any?>()).glassCornerRadiusDp)
         val custom = PanelSettingsJson.decode("""{"glass_corner_radius_dp":21}""").getOrThrow()

@@ -164,6 +164,8 @@ internal data class PanelSettings(
     val controlCenterSecondaryPagesGlass: Boolean = true,
     val hideControlCenterEditButton: Boolean = false,
     val hideControlCenterSettingsButton: Boolean = false,
+    val hideControlCenterCarrier: Boolean = false,
+    val customControlCenterCarrier: String = "",
     val statusBarClockEnabled: Boolean = false,
     val controlCenterClockShowSeconds: Boolean = false,
     val controlCenterClockFormat: String = "",
@@ -490,6 +492,10 @@ internal data class PanelSettings(
                         c.getColumnIndex("control_center_secondary_pages_glass").let { it < 0 || c.getInt(it) != 0 },
                         c.getColumnIndex("hide_control_center_edit_button").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("hide_control_center_settings_button").let { it >= 0 && c.getInt(it) != 0 },
+                        c.getColumnIndex("hide_control_center_carrier").let { it >= 0 && c.getInt(it) != 0 },
+                        c.getColumnIndex("custom_control_center_carrier").let {
+                            if (it >= 0) ControlCenterCarrierPolicy.sanitizeCarrierName(c.getString(it)) else ""
+                        },
                         c.getColumnIndex("status_bar_clock_enabled").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_clock_show_seconds").let { it >= 0 && c.getInt(it) != 0 },
                         c.getColumnIndex("control_center_clock_format").let {
@@ -594,6 +600,8 @@ internal data class PanelSettings(
             p["control_center_secondary_pages_glass"] as? Boolean ?: true,
             p["hide_control_center_edit_button"] as? Boolean ?: false,
             p["hide_control_center_settings_button"] as? Boolean ?: false,
+            p["hide_control_center_carrier"] as? Boolean ?: false,
+            ControlCenterCarrierPolicy.sanitizeCarrierName(p["custom_control_center_carrier"] as? String),
             p["status_bar_clock_enabled"] as? Boolean ?: false,
             p["control_center_clock_show_seconds"] as? Boolean ?: false,
             ControlCenterClockPolicy.sanitizeFormat(p["control_center_clock_format"] as? String),
@@ -684,6 +692,8 @@ internal data class PanelSettings(
                 .putBoolean("control_center_secondary_pages_glass", settings.controlCenterSecondaryPagesGlass)
                 .putBoolean("hide_control_center_edit_button", settings.hideControlCenterEditButton)
                 .putBoolean("hide_control_center_settings_button", settings.hideControlCenterSettingsButton)
+                .putBoolean("hide_control_center_carrier", settings.hideControlCenterCarrier)
+                .putString("custom_control_center_carrier", ControlCenterCarrierPolicy.sanitizeCarrierName(settings.customControlCenterCarrier))
                 .putBoolean("status_bar_clock_enabled", settings.statusBarClockEnabled)
                 .putBoolean("control_center_clock_show_seconds", settings.controlCenterClockShowSeconds)
                 .putString("control_center_clock_format", ControlCenterClockPolicy.sanitizeFormat(settings.controlCenterClockFormat))
@@ -1046,7 +1056,7 @@ class SettingsProvider : ContentProvider() {
         }
         check(isOwnCaller() || isHookProcessCaller()) { "Only the module app or system hook processes can read settings" }
         val settings = PanelSettings.local(context!!)
-        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_round_small_tiles", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "status_bar_clock_enabled", "control_center_clock_show_seconds", "control_center_clock_format", "control_center_clock_center_colon", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
+        return MatrixCursor(arrayOf("enabled", "safe_mode", "size", "tint", "tone", "ringer_button", "dnd_button", "headset_button", "hide_labels", "show_collapsed_volume_percentage", "show_expanded_volume_percentage", "volume_percentage_opacity", "show_control_center_volume_percentage", "show_control_center_brightness_percentage", "control_center_percentage_opacity", "volume_percentage_color", "control_center_percentage_color", "control_center_slider_opacity", "radius_scale", "dark_tone", "headset_modes", "auto_thin", "left_side", "block_app_volume", "portrait_position", "landscape_position", "hook_log_level", "border_highlight", "length_scale") + VolumeIconStream.entries.map { it.key } + listOf("hide_multi_app_volume", "liquid_glass_material", "glass_style", "liquid_glass_tint", "native_panel_tint", "native_slider_tint", "native_slider_tone", "native_slider_dark_tone", "liquid_panel_tone", "liquid_panel_dark_tone", "liquid_slider_tint", "liquid_slider_tone", "liquid_slider_dark_tone", "dispersion", "native_panel_opacity", "native_slider_opacity", "liquid_panel_opacity", "liquid_slider_opacity", "notification_liquid_glass", "heads_up_liquid_glass", "fluid_cloud_liquid_glass", "fluid_cloud_top_gradient", "control_center_liquid_glass", "control_center_round_small_tiles", "control_center_top_buttons_glass", "control_center_sliders_and_devices_glass", "control_center_secondary_pages_glass", "hide_control_center_edit_button", "hide_control_center_settings_button", "hide_control_center_carrier", "custom_control_center_carrier", "status_bar_clock_enabled", "control_center_clock_show_seconds", "control_center_clock_format", "control_center_clock_center_colon", "lockscreen_liquid_glass", "lockscreen_clock_liquid_glass", "launcher_liquid_glass", "recents_liquid_glass", "shade_overlay_tone", "shade_overlay_opacity", "shade_blur_scale", "shade_glass_white_veil", "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps", "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs", "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale")).apply {
             addRow(arrayOf<Any?>(
                 if (settings.enabled) 1 else 0,
                 if (settings.safeMode) 1 else 0,
@@ -1105,6 +1115,8 @@ class SettingsProvider : ContentProvider() {
                 if (settings.controlCenterSecondaryPagesGlass) 1 else 0,
                 if (settings.hideControlCenterEditButton) 1 else 0,
                 if (settings.hideControlCenterSettingsButton) 1 else 0,
+                if (settings.hideControlCenterCarrier) 1 else 0,
+                ControlCenterCarrierPolicy.sanitizeCarrierName(settings.customControlCenterCarrier),
                 if (settings.statusBarClockEnabled) 1 else 0,
                 if (settings.controlCenterClockShowSeconds) 1 else 0,
                 ControlCenterClockPolicy.sanitizeFormat(settings.controlCenterClockFormat),

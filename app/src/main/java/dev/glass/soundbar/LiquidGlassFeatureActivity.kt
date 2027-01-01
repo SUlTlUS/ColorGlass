@@ -149,6 +149,8 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
     var ccPctColorRequest by rememberSaveable { mutableIntStateOf(0) }
     var clockFormatDialogVisible by rememberSaveable { mutableStateOf(false) }
     var clockFormatDraft by rememberSaveable { mutableStateOf("") }
+    var carrierDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var carrierDraft by rememberSaveable { mutableStateOf("") }
     fun saveSettings(value: PanelSettings) {
         settings = value
         PanelSettings.save(context, value)
@@ -297,9 +299,29 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                     onChange = ::saveSettings,
                                 )
                                 Ios27ListSection(title = stringResource(R.string.section_control_center_header)) {
-                                    SettingsListRows(listOf(0, 1)) { idx ->
+                                    val headerRows = buildList<Int> {
+                                        add(0)
+                                        if (!settings.hideControlCenterCarrier) add(1)
+                                        add(2)
+                                        add(3)
+                                    }
+                                    SettingsListRows(headerRows) { idx ->
                                         when (idx) {
                                             0 -> SettingSwitchRow(
+                                                title = stringResource(R.string.switch_hide_control_center_carrier),
+                                                checked = settings.hideControlCenterCarrier,
+                                            ) { saveSettings(settings.copy(hideControlCenterCarrier = it)) }
+                                            1 -> Ios27ListRow(
+                                                title = stringResource(R.string.row_custom_control_center_carrier),
+                                                detail = settings.customControlCenterCarrier.ifBlank {
+                                                    stringResource(R.string.control_center_clock_format_default)
+                                                },
+                                                onClick = {
+                                                    carrierDraft = settings.customControlCenterCarrier
+                                                    carrierDialogVisible = true
+                                                },
+                                            )
+                                            2 -> SettingSwitchRow(
                                                 title = stringResource(R.string.switch_hide_control_center_edit_button),
                                                 checked = settings.hideControlCenterEditButton,
                                             ) { saveSettings(settings.copy(hideControlCenterEditButton = it)) }
@@ -777,6 +799,77 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                val carrierTitle = stringResource(R.string.row_custom_control_center_carrier)
+                val carrierHint = stringResource(R.string.custom_control_center_carrier_hint)
+                val carrierPlaceholder = stringResource(R.string.custom_control_center_carrier_placeholder)
+                val carrierActions = buildList {
+                    add(GlassDialogAction(cancelText, onClick = { carrierDialogVisible = false }))
+                    if (carrierDraft.isNotBlank() || settings.customControlCenterCarrier.isNotBlank()) {
+                        add(
+                            GlassDialogAction(clearText, onClick = {
+                                carrierDraft = ""
+                                saveSettings(settings.copy(customControlCenterCarrier = ""))
+                                carrierDialogVisible = false
+                            }),
+                        )
+                    }
+                    add(
+                        GlassDialogAction(confirmText, onClick = {
+                            saveSettings(
+                                settings.copy(
+                                    customControlCenterCarrier = ControlCenterCarrierPolicy.sanitizeCarrierName(carrierDraft),
+                                ),
+                            )
+                            carrierDialogVisible = false
+                        }),
+                    )
+                }
+                GlassBackdropProvider(pageBackdrop) {
+                    GlassDialog(
+                        visible = carrierDialogVisible,
+                        dark = dark,
+                        title = carrierTitle,
+                        onDismissRequest = { carrierDialogVisible = false },
+                        actions = carrierActions,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = carrierHint,
+                                color = colors.secondaryLabel,
+                                style = Ios27Tokens.Type.Footnote,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                if (carrierDraft.isEmpty()) {
+                                    Text(
+                                        text = carrierPlaceholder,
+                                        color = colors.secondaryLabel,
+                                        style = Ios27Tokens.Type.Body,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = carrierDraft,
+                                    onValueChange = { next ->
+                                        carrierDraft = next
+                                            .replace("\r", "")
+                                            .replace("\n", "")
+                                            .take(ControlCenterCarrierPolicy.MAX_CARRIER_LENGTH)
+                                    },
+                                    singleLine = true,
+                                    textStyle = Ios27Tokens.Type.Body.copy(color = colors.label),
+                                    cursorBrush = SolidColor(colors.accent),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }

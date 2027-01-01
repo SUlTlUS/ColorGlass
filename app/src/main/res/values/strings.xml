@@ -34,7 +34,11 @@
     <string name="switch_control_center_top_buttons_glass">顶部按钮玻璃效果</string>
     <string name="switch_control_center_sliders_and_devices_glass">亮度条、音量条与设备卡片</string>
     <string name="switch_control_center_secondary_pages_glass">二级页面（详情与媒体面板）</string>
-    <string name="section_control_center_header">顶部按钮</string>
+    <string name="section_control_center_header">顶部按钮与运营商</string>
+    <string name="switch_hide_control_center_carrier">隐藏运营商名称</string>
+    <string name="row_custom_control_center_carrier">自定义运营商名称</string>
+    <string name="custom_control_center_carrier_hint">替换通知中心与控制中心顶部的运营商字样，留空保持系统默认</string>
+    <string name="custom_control_center_carrier_placeholder">留空使用系统默认</string>
     <string name="switch_hide_control_center_edit_button">隐藏编辑按钮</string>
     <string name="switch_hide_control_center_settings_button">隐藏设置按钮</string>
     <string name="section_control_center_clock">顶部时钟</string>
