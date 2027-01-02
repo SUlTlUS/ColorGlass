@@ -21,6 +21,7 @@
 | `OplusLauncher.apk` | `com.android.launcher` | `17.6.4` | `170060004` | `v/G/l/e` + `H`/`c`（`defpackage.is0`、`com.oplus.posteffect.drawable.b.n(et0, g34)` → `a`） | 快路径 1；已由 `17.0.2.300` `system_ext.img`（Find X9 Ultra，SHA-256 `c612d59a…`）通过 REA 核对，`pi0.a → af2(a: Bitmap, b: boolean)`、`et0` 无参构造且 `c` 为 `blurRadius` |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.5.5` | — | `q/B/k/d` + `H`/`c` | 快路径 2 |
 | `OplusLauncher.apk` | `com.android.launcher` | `17.5.4` | `170050004` | `q/B/k/d` + `C`/`c`（`defpackage.gs0`、`com.oplus.posteffect.drawable.b.m(at0, e24)` → `a`） | 快路径 2（SHA-256 `57a7a49e…`）；`BlurParam` 字段为 `C:at0`（无参构造、`c` 为 `blurRadius`），由自适应扫描命中；`RenderEffectDrawable` 与 `BlurUtils.getBlurColorParams(Context)` 均匹配 |
+| `BlurService.apk` | `com.oplus.blur` | `17.0.9` | — | `CaptureLayerUtils`、`org.vfx.renderkit.RenderEngine`、`q.c` | 全局模糊采样分辨率（25% / 50% / 75% / 100%），见下方 `BlurSampling.kt` 契约 |
 
 ---
 
@@ -52,14 +53,14 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 - **音量**：`OplusVolumeDialogImpl`、`OplusVolumeDialogView`、`OplusVolumeSeekBar`、`OplusVolumeRow`、`VolumeListAdapter`、`IconAbility`、`VolumeLayoutUtil`、`VolumeItemAnimator`、`OplusVolumeSideAccessoryButton`、`VolumeBlurManager`、`VolumeBlurConfigWriter`、`OplusVolumeBlurDrawableFinder`、`VolumeAnimUtil`
 - **通知 / 模糊 / Scrim / 流体云宿主**：`NotificationBackgroundViewExtImp`、`KeyguardStackingBackgroundControl`、`NotificationStackScrollLayout`、`ViewBlurManager`、`PlatformBlurManagerImpl`、`SeedlingPluginManager`、`ScrimControllerExImp`、`ScrimViewExImp`、`ScrimView`、`OplusCustomRow`、`NotificationSpotLightDelegate`、`NotificationMaterialShadowEdgeUtils`、`NotificationPlatFormBlurParamsManager`
 - **前缀匹配类**：`com.oplus.systemui.statusbar.notification.OplusCloseAll`（实际命中 `OplusCloseAllController` / `OplusCloseAllButton`）、`com.oplus.systemui.separate.OplusQSSimpleHeader` 等
-- **控制中心 / 媒体 / 锁屏**：`QSLottieAnimationView`、`LightStyleStrokeDrawable`、`OplusQsMediaBackgroundDrawable`、`MultiLightDrawable`、`CapsuleBackgroundHelper`、`StrokeView`、`OplusImmersiveBgContainer`、`OplusKeyguardBottomAreaViewBinder`、`CustomOplusKeyguardStyleClock`
+- **控制中心 / 媒体 / 锁屏**：`QSLottieAnimationView`、`LightStyleStrokeDrawable`、`OplusQsMediaBackgroundDrawable`、`MultiLightDrawable`、`CapsuleBackgroundHelper`、`StrokeView`、`OplusImmersiveBgContainer`、`OplusKeyguardBottomAreaViewBinder`、`CustomOplusKeyguardStyleClock`、`OplusQSQuickEntranceComponent`、`OplusQSFooterImpl`、`OplusQSResizeableTileViewOneXOne`、`Clock`、`StatClock`、`OplusQSClock`、`OplusQSSimpleHeader`、`OplusQSCarrierTextController`、`OplusQSCarrierText`、`OplusSecondCarrierText`
 - **底层渲染与通用控件**：`com.oplus.posteffect.drawable.BaseDrawable`、`com.oplus.posteffect.Blur` / `BlurDrawable` / `BlurParam`、`COUIShadowEdgeDrawable`、`COUISpotLightEffectDrawable`、`PasswordDialKeyBlurHolder`
 
 ---
 
 ## SystemUIPlugin 流体云适配接口
 
-涉及类加载器由 `SeedlingPluginManager` 传入（`SoundbarModule.kt`）：
+涉及类加载器由 `SeedlingPluginManager` 传入（`SoundbarModule.kt`，顶部流光 / 波点 / 交互波点特效由 `FloatingCardGlow.kt` 与 `AlbumPalette.kt` 协同驱动）：
 
 | 目标类 | Hook 方法 / 作用 |
 | --- | --- |
@@ -113,7 +114,7 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 `resolveWallpaperLayout(target, boundsToSkip)` 使用 `ConcurrentHashMap` 缓存：
 
 1. **快路径**：
-   - `17.6.3` / `17.6.4`：`lock=v`、`holder=G`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=l`、`position=e`
+   - `17.6.3` / `17.6.4` / `17.6.5`：`lock=v`、`holder=G`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=l`、`position=e`
    - `17.5.4` / `17.5.5`：`lock=q`、`holder=B`、`image=a`、`bitmap=a`、`invalidFlag=b`、`matrix=k`、`position=d`
 2. **类型/结构回退扫描**：
    - `matrixField`：非空 `Matrix` 字段（否则首个 `Matrix` 字段）。
@@ -129,7 +130,11 @@ Hook `com.android.systemui` 时，依次按以下优先级执行纯反射契约�
 
 ## 可选作用域接口
 
-- **系统框架（`android`）**：`com.android.server.policy.PhoneWindowManager.dispatchDirectAudioEvent(KeyEvent)`（`SoundbarModule.kt`，用于禁止前台应用覆盖系统音量条）。
+- **系统框架（`android`）**：
+  - `com.android.server.policy.PhoneWindowManager.dispatchDirectAudioEvent(KeyEvent)`（`SoundbarModule.kt`，用于禁止前台应用覆盖系统音量条）。
+  - `com.android.server.wm.WindowManagerService`（`NativeDpiGuard.kt`）：Hook `setForcedDisplayDensityForUser(int, int, int)` 与 `clearForcedDisplayDensityForUser(int, int)`（配合 `getDefaultDisplayContentLocked()`），阻止 `SYSTEM_UID` 在重启后重置自定义 DPI，同时放行前台 `com.android.settings` 的主动修改。
+- **模糊服务（`com.oplus.blur`）**：`BlurSampling.kt`
+  - 校验 `com.oplus.blur.util.CaptureLayerUtils`（`d` / `b`）契约后，Hook `android.window.ScreenCapture$LayerCaptureArgs$Builder.setFrameScale(float)`（及 `ScreenCaptureInternal`）、`org.vfx.renderkit.RenderEngine`（`b(String, int)`、`nativeCreate(int, int, float)`）与 `q.c`（`a` / `b` 写入 `on_blur_ready_buffer_scale`），按配置比例（25% / 50% / 75% / 100%）统一缩放采集、工作区与客户端坐标。
 - **游戏助手（`com.oplus.games`）**：`GameMultiAppVolume.kt`
   - `com.oplus.games.legacy.multivolume.MultiVolumeManager$showMultiVolumeViewForUser$1`
   - `com.oplus.games.legacy.multivolume.LegacyMultiVolumeFeature`

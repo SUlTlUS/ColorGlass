@@ -26,13 +26,14 @@ body:
       label: 问题涉及的模块
       options:
         - 音量面板（收起态 / 展开态 / 快捷按钮 / 百分比）
-        - 控制中心（玻璃效果 / 亮度与音量滑块百分比）
+        - 控制中心（玻璃效果 / 圆形开关 / 顶部时钟与运营商 / 滑块百分比）
         - 通知中心 / 横幅通知
-        - 流体云展开
+        - 流体云展开 / 顶部特效
         - 锁屏界面 / 锁屏时钟
-        - 系统桌面 / 最近任务
-        - 设置应用本身（UI / 开关 / 备份 / 状态检测）
-        - 游戏助手 / 系统框架
+        - 系统桌面 / 后台管理
+        - 模糊服务（采样分辨率）
+        - 系统框架 / 游戏助手（音量条拦截 / 自定义 DPI 保护 / 游戏多应用音量）
+        - 设置应用本身（UI / 安全模式 / 配置导入导出 / 状态检测）
         - 其他
     validations:
       required: true
@@ -56,8 +57,20 @@ body:
       options:
         - label: 系统界面（com.android.systemui）
         - label: 系统桌面（com.android.launcher）
+        - label: 模糊服务（com.oplus.blur）
         - label: 系统框架（android）
         - label: 游戏助手
+
+  - type: dropdown
+    id: build_type
+    attributes:
+      label: 安装包构建类型
+      description: 渲染异常、桌面背景或疑难问题请优先安装 Actions CI 的 Debug 包复现并导出日志（与正式版同包名同签名，可直接覆盖安装）
+      options:
+        - Debug（CI 构建，版本号带 -debug，含完整诊断日志）
+        - Release（正式版 / CI Release）
+    validations:
+      required: true
 
   - type: input
     id: app_version
@@ -89,8 +102,8 @@ body:
     id: target_apks
     attributes:
       label: 相关系统 APK 版本（选填）
-      description: 涉及 SystemUI、流体云、桌面或游戏异常时很有帮助
-      placeholder: 例如：SystemUI 17.99.02.1020 / Launcher 17.6.4
+      description: 涉及 SystemUI、流体云、桌面、模糊服务或游戏异常时很有帮助
+      placeholder: 例如：SystemUI 17.99.02.1020 / Launcher 17.6.5 / BlurService 17.0.9
     validations:
       required: false
 

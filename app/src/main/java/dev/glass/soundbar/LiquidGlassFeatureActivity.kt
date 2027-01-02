@@ -661,11 +661,16 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                 val presets = listOf(
                     "00:07" to "HH:mm",
                     "00:07:32" to "HH:mm:ss",
-                    "上午 12:07" to "a hh:mm",
-                    "12/29 周二 00:07" to "MM/dd E HH:mm",
-                    "00:07 晴 23°" to "HH:mm {weather} {temp}°",
-                    "00:07 晴 17~26°" to "HH:mm {weather} {low}~{high}°",
-                    "温度 24° / 26:12:29 / 00:07:35" to "温度 {feel}°\nyy:MM:dd\nHH:mm:ss",
+                    stringResource(R.string.control_center_clock_preset_ampm) to "a hh:mm",
+                    stringResource(R.string.control_center_clock_preset_date) to "MM/dd E HH:mm",
+                    stringResource(R.string.control_center_clock_preset_weather) to "HH:mm {weather} {temp}°",
+                    stringResource(R.string.control_center_clock_preset_weather_range) to "HH:mm {weather} {low}~{high}°",
+                    stringResource(R.string.control_center_clock_preset_multiline_label) to
+                        stringResource(R.string.control_center_clock_preset_multiline_pattern),
+                )
+                val sampleWeather = ClockWeatherSnapshot.SAMPLE.copy(
+                    weather = stringResource(R.string.control_center_clock_sample_weather),
+                    city = stringResource(R.string.control_center_clock_sample_city),
                 )
                 val tokens = listOf(
                     "HH" to "HH",
@@ -695,6 +700,7 @@ private fun LiquidGlassFeaturePage(feature: LiquidGlassFeature, dark: Boolean, o
                             val preview = ControlCenterClockPolicy.previewFormat(
                                 pattern = clockFormatDraft,
                                 centerColon = settings.controlCenterClockCenterColon,
+                                weather = sampleWeather,
                             )
                             Box(
                                 modifier = Modifier

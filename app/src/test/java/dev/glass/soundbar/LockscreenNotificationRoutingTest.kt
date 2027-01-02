@@ -471,6 +471,28 @@ class LockscreenNotificationRoutingTest {
             "09\u223605",
             ControlCenterClockPolicy.previewFormat("", true, fixedMillis, java.util.Locale.US, utc),
         )
+        assertEquals(
+            "Temp 24°\n26:12:28\n09:05:07",
+            ControlCenterClockPolicy.previewFormat(
+                "'Temp' {feel}°\nyy:MM:dd\nHH:mm:ss",
+                false,
+                fixedMillis,
+                java.util.Locale.US,
+                utc,
+            ),
+        )
+        assertFalse(ControlCenterClockPolicy.templateNeedsSeconds("'Feels' HH:mm"))
+        assertEquals(
+            "09:05 맑음 우한",
+            ControlCenterClockPolicy.previewFormat(
+                "HH:mm {weather} {city}",
+                false,
+                fixedMillis,
+                java.util.Locale.KOREA,
+                utc,
+                ClockWeatherSnapshot.SAMPLE.copy(weather = "맑음", city = "우한"),
+            ),
+        )
     }
 
     @Test fun controlCenterCarrierPolicyHidesCustomizesAndRestores() {

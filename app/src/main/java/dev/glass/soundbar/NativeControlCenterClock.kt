@@ -30,10 +30,10 @@ internal data class ClockWeatherSnapshot(
         val SAMPLE = ClockWeatherSnapshot(
             temp = "23",
             feel = "24",
-            weather = "晴",
+            weather = "Sunny",
             low = "17",
             high = "26",
-            city = "武汉",
+            city = "Wuhan",
             humidity = "60",
             aqi = "50",
         )
@@ -242,6 +242,7 @@ internal object ControlCenterClockPolicy {
         nowMillis: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
         timeZone: TimeZone = TimeZone.getDefault(),
+        weather: ClockWeatherSnapshot = ClockWeatherSnapshot.SAMPLE,
     ): String {
         val effective = sanitizeFormat(pattern).ifEmpty { "HH:mm" }
         return formatText(
@@ -251,7 +252,7 @@ internal object ControlCenterClockPolicy {
             stockText = "00:00",
             customFormat = effective,
             centerColon = centerColon,
-            weather = ClockWeatherSnapshot.SAMPLE,
+            weather = weather,
         )
     }
 }
